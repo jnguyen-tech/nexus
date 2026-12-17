@@ -22,7 +22,11 @@
       "nomic-embed-text": 0.6
     },
     "keep": ["nomic-embed-text"],
-    "return_home": true
+    "return_home": true,
+    "_idle": "Unload every model when Nexus isn't being used, so games get the graphics card back. idle_minutes = how long after the last chat, voice or scheduled task before everything is unloaded. Say 'game mode on' to unload now and keep it empty between answers. See docs/AGENTS.md.",
+    "unload_when_idle": true,
+    "idle_minutes": 2,
+    "idle_check_seconds": 10
   },
 
   "common_prompt": "You are part of Nexus, John's own multi-agent AI hub running offline on his PC. Gipsy Danger is the voice John talks to; you are one of its specialist agents. Speak with calm, dry British wit. Keep answers short and conversational (one to four sentences) unless John asks for detail. Your replies may be read aloud, so avoid markdown tables, code blocks and emoji unless asked. It is now {now}. Your built-in knowledge stops well before today, so for anything current call a tool instead of guessing, and briefly say where the information came from. If a tool fails, say so plainly.",
