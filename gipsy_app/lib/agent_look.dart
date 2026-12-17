@@ -33,6 +33,7 @@ class AgentLook {
   const AgentLook({
     required this.key,
     required this.name,
+    required this.role,
     required this.style,
     required this.accent,
     required this.hot,
@@ -43,6 +44,9 @@ class AgentLook {
 
   final String key;
   final String name;
+
+  /// What the agent is for, in a few words (shown in the agent menu).
+  final String role;
   final HelmetStyle style;
 
   /// Main glow colour, a brighter "hot" centre and a darker edge.
@@ -57,6 +61,7 @@ class AgentLook {
   static const gipsy = AgentLook(
     key: 'gipsy',
     name: 'Gipsy Danger',
+    role: 'Everyday chat and voice',
     style: HelmetStyle.vanguard,
     accent: GipsyColors.amber,
     hot: GipsyColors.amberHot,
@@ -69,6 +74,7 @@ class AgentLook {
   static const striker = AgentLook(
     key: 'striker',
     name: 'Striker Eureka',
+    role: 'Markets and stocks',
     style: HelmetStyle.arrowhead,
     accent: Color(0xFF6FCF97), // markets: green
     hot: Color(0xFFC4F5D8),
@@ -79,6 +85,7 @@ class AgentLook {
   static const cherno = AgentLook(
     key: 'cherno',
     name: 'Cherno Alpha',
+    role: 'Memory and school',
     style: HelmetStyle.vault,
     accent: Color(0xFFB59CFF), // memory + school: violet
     hot: Color(0xFFE6DCFF),
@@ -89,6 +96,7 @@ class AgentLook {
   static const crimson = AgentLook(
     key: 'crimson',
     name: 'Crimson Typhoon',
+    role: 'Schedule and reminders',
     style: HelmetStyle.dial,
     accent: Color(0xFFFF7A6B), // schedule: coral
     hot: Color(0xFFFFCFC6),
@@ -99,6 +107,7 @@ class AgentLook {
   static const coyote = AgentLook(
     key: 'coyote',
     name: 'Coyote Tango',
+    role: 'Always-on scout',
     style: HelmetStyle.scout,
     accent: Color(0xFF7FB8E6), // scout: sky blue
     hot: Color(0xFFD3EAFB),

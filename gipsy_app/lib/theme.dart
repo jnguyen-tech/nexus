@@ -24,6 +24,19 @@ class GipsyColors {
   static const stripe = Color(0xFFEF8725); // accent lines, like the G logo
 }
 
+/// Flat, quiet greys for the dashboard (sidebar + chat). The armour colours
+/// above stay for the visor, badges and accents, so Nexus still looks like
+/// Nexus; these just keep the page calm so the helmet and replies stand out.
+class NexusUi {
+  static const page = Color(0xFF13161B); // main area
+  static const sidebar = Color(0xFF0E1115); // left column, a step darker
+  static const field = Color(0xFF1C2028); // input box, chips, your messages
+  static const hover = Color(0xFF232833); // row under the mouse / selected chat
+  static const line = Color(0xFF2A303B); // thin borders and dividers
+  static const text = Color(0xFFE3E6EC);
+  static const muted = Color(0xFF8B93A5);
+}
+
 ThemeData gipsyTheme() {
   final base = ThemeData(
     useMaterial3: true,

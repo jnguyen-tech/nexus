@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'chat_store.dart';
 import 'hub_client.dart';
 import 'platform/platform.dart';
 import 'settings.dart';
@@ -44,6 +45,16 @@ class GipsyBrain extends ChangeNotifier {
   /// True while the kaiju alert is playing (visor strobes, head shakes).
   bool kaijuActive = false;
   final List<ChatLine> lines = [];
+
+  /// Past chats for the sidebar, saved on this device.
+  final ChatStore history = ChatStore();
+
+  /// Which saved chat is on screen (null = a new chat nobody has typed in yet).
+  String? currentChatId;
+
+  /// Agents switched on in the hub's agents.json. Empty = not known yet,
+  /// so the agent menu treats them all as available.
+  Map<String, bool> agentsOn = {};
   HubInfo? hubInfo;
   String status = 'Connecting...';
   bool micAllowed = true;
@@ -60,6 +71,8 @@ class GipsyBrain extends ChangeNotifier {
   Future<void> start() async {
     ears.level.addListener(_syncLevel);
     mouth.level.addListener(_syncLevel);
+    await history.load();
+    notifyListeners();
     await reconnect();
     micAllowed = await ears.hasPermission();
     _maybeStartWakeLoop();
@@ -110,6 +123,7 @@ class GipsyBrain extends ChangeNotifier {
         status = 'Hub is up, but Ollama is not running';
       } else {
         status = 'Online via ${settings.candidateUrls.length > 1 ? settings.describe(hubInfo!.url) : hubInfo!.url}';
+        unawaited(_loadAgents());
         final problems = hubInfo!.problems;
         if (problems.containsKey('hearing')) status += ' · hearing is broken: ${problems['hearing']}';
         if (problems.containsKey('voice')) status += ' · voice problem: ${problems['voice']}';
@@ -126,6 +140,28 @@ class GipsyBrain extends ChangeNotifier {
     if (m == 'daily') return 'Daily · ${hubInfo?.dailyModel ?? 'qwen3:8b'}';
     if (m == 'deep') return 'Deep · ${hubInfo?.deepModel ?? 'qwen3:14b'}';
     return m;
+  }
+
+  Future<void> _loadAgents() async {
+    try {
+      agentsOn = await hub.agents();
+      notifyListeners();
+    } catch (_) {
+      // Older hub without /api/agents: every agent stays selectable.
+    }
+  }
+
+  /// False only for agents the hub says are switched off (Coyote Tango
+  /// until the mini PC exists).
+  bool agentAvailable(String key) => agentsOn[key] ?? true;
+
+  /// Pick who answers from the agent menu: "auto" or an agent key.
+  /// Choosing an agent also swaps the visor to its helmet straight away.
+  Future<void> setAgent(String key) async {
+    settings.agent = key;
+    await settings.save();
+    _driftTo(key == 'auto' ? 'gipsy' : key);
+    notifyListeners();
   }
 
   Future<void> setModel(String m) async {
@@ -278,7 +314,7 @@ class GipsyBrain extends ChangeNotifier {
     }
 
     try {
-      await for (final ev in hub.chat(history, model: settings.model)) {
+      await for (final ev in hub.chat(history, model: settings.model, agent: settings.agent)) {
         if (gen != _generation) return;
         switch (ev.type) {
           case 'thinking':
@@ -329,6 +365,7 @@ class GipsyBrain extends ChangeNotifier {
     if (!gotError) sayInOrder(splitter.flush());
     if (reply.text.isEmpty) reply.text = '(no reply)';
     notifyListeners();
+    unawaited(_saveChat());
 
     await ttsChain;
     if (gen != _generation) return;
@@ -444,9 +481,61 @@ class GipsyBrain extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Start a new, empty chat. The old one is already in the history.
   void clearChat() {
+    if (_busy) cancel();
     lines.clear();
-    _driftTo('gipsy');
+    currentChatId = null;
+    _driftTo(settings.agent == 'auto' ? 'gipsy' : settings.agent);
+    notifyListeners();
+  }
+
+  /// Open a chat from the sidebar so you can read it or keep going.
+  void openChat(String id) {
+    final saved = history.byId(id);
+    if (saved == null) return;
+    if (_busy) cancel();
+    lines
+      ..clear()
+      ..addAll(saved.lines.map((l) {
+        final line = ChatLine(l['role'] ?? 'assistant', l['text'] ?? '');
+        line.agentKey = l['agentKey'];
+        line.agentName = l['agentName'];
+        return line;
+      }));
+    currentChatId = id;
+    // Wear the helmet of whoever answered last in that chat.
+    final last = lines.lastWhere((l) => l.agentKey != null, orElse: () => ChatLine('assistant', ''));
+    _driftTo(last.agentKey ?? 'gipsy');
+    notifyListeners();
+  }
+
+  Future<void> deleteChat(String id) async {
+    await history.delete(id);
+    if (currentChatId == id) {
+      clearChat();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Saves the chat on screen into the history after each reply.
+  Future<void> _saveChat() async {
+    final kept = lines.where((l) => l.role != 'system' && l.text.isNotEmpty).toList();
+    final firstQuestion = kept.where((l) => l.isUser).firstOrNull;
+    if (firstQuestion == null) return;
+    currentChatId ??= DateTime.now().millisecondsSinceEpoch.toString();
+    final old = history.byId(currentChatId);
+    await history.put(
+      SavedChat(
+        id: currentChatId!,
+        title: old?.title ?? ChatStore.titleFrom(firstQuestion.text),
+        updated: DateTime.now(),
+        lines: [
+          for (final l in kept) {'role': l.role, 'text': l.text, 'agentKey': l.agentKey, 'agentName': l.agentName},
+        ],
+      ),
+    );
     notifyListeners();
   }
 
