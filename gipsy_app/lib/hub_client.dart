@@ -86,11 +86,12 @@ class HubClient {
   }
 
   /// Streams a reply. [history] is the whole conversation so far.
-  Stream<ChatEvent> chat(List<Map<String, String>> history, {required String model}) async* {
+  /// [agent] is "auto" (the hub's router picks) or an agent key to skip the router.
+  Stream<ChatEvent> chat(List<Map<String, String>> history, {required String model, String agent = 'auto'}) async* {
     final base = await _base();
     final req = http.Request('POST', Uri.parse('$base/api/chat'))
       ..headers.addAll({..._headers, 'Content-Type': 'application/json'})
-      ..body = jsonEncode({'messages': history, 'model': model});
+      ..body = jsonEncode({'messages': history, 'model': model, 'agent': agent});
     final http.StreamedResponse res;
     try {
       res = await _http.send(req).timeout(const Duration(seconds: 15));
@@ -184,6 +185,18 @@ class HubClient {
     final res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 60)));
     if (res.statusCode != 200) throw HubException('Hearing failed: ${hubDetail(res) ?? res.statusCode}');
     return ((jsonDecode(res.body) as Map)['text'] as String? ?? '').trim();
+  }
+
+  /// Which Nexus agents are switched on in the hub's agents.json, as
+  /// {"gipsy": true, "coyote": false, ...}. Empty if the hub is older.
+  Future<Map<String, bool>> agents() async {
+    final base = await _base();
+    final r = await _http.get(Uri.parse('$base/api/agents'), headers: _headers).timeout(const Duration(seconds: 5));
+    if (r.statusCode != 200) return {};
+    final list = (jsonDecode(r.body) as Map<String, dynamic>)['agents'] as List? ?? [];
+    return {
+      for (final a in list.cast<Map<String, dynamic>>()) a['key'] as String: a['enabled'] != false,
+    };
   }
 
   /// Kaiju alert settings: {line, has_song, song_ext, rate}.

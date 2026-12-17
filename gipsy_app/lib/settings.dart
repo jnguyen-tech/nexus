@@ -15,6 +15,10 @@ class GipsySettings extends ChangeNotifier {
   /// "daily", "deep", or an exact Ollama model tag.
   String model = 'daily';
 
+  /// Which Nexus agent answers: "auto" (the router picks) or an agent key
+  /// such as "striker" to always ask that agent. Set from the agent menu.
+  String agent = 'auto';
+
   /// Speak replies out loud.
   bool voiceReplies = true;
 
@@ -35,6 +39,7 @@ class GipsySettings extends ChangeNotifier {
     tailscaleUrl = p.getString('${_k}tailscaleUrl') ?? tailscaleUrl;
     apiKey = p.getString('${_k}apiKey') ?? apiKey;
     model = p.getString('${_k}model') ?? model;
+    agent = p.getString('${_k}agent') ?? agent;
     voiceReplies = p.getBool('${_k}voiceReplies') ?? voiceReplies;
     wakeWord = p.getBool('${_k}wakeWord') ?? wakeWord;
     conversationMode = p.getBool('${_k}conversationMode') ?? conversationMode;
@@ -48,6 +53,7 @@ class GipsySettings extends ChangeNotifier {
     await p.setString('${_k}tailscaleUrl', tailscaleUrl.trim());
     await p.setString('${_k}apiKey', apiKey.trim());
     await p.setString('${_k}model', model);
+    await p.setString('${_k}agent', agent);
     await p.setBool('${_k}voiceReplies', voiceReplies);
     await p.setBool('${_k}wakeWord', wakeWord);
     await p.setBool('${_k}conversationMode', conversationMode);

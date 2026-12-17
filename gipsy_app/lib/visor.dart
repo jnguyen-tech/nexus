@@ -1355,3 +1355,42 @@ class _ReactorSpinnerState extends State<ReactorSpinner> with SingleTickerProvid
     );
   }
 }
+
+/// A still, small picture of an agent's helmet, for menus and lists.
+///
+/// It uses the same [HelmetPainter] as the big animated visor, just frozen
+/// (no clock, fully powered, idle). So the menu always matches the head on
+/// screen, stays sharp at any size, and needs no extra image files.
+class HelmetIcon extends StatelessWidget {
+  const HelmetIcon({super.key, required this.agent, this.size = 32, this.dim = false});
+  final String agent;
+  final double size;
+
+  /// Draw it asleep (dark visor), e.g. for an agent that is switched off.
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = AgentLook.of(agent);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: FittedBox(
+        child: CustomPaint(
+          size: const Size(120, 120 * 0.86),
+          painter: HelmetPainter(
+            mode: dim ? GipsyMode.sleeping : GipsyMode.idle,
+            t: 1.2,
+            power: dim ? 0 : 1,
+            booting: false,
+            flash: 0,
+            alert: false,
+            level: 0,
+            from: look,
+            to: look,
+          ),
+        ),
+      ),
+    );
+  }
+}
