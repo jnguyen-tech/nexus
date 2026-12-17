@@ -13,3 +13,4 @@ gipsy_hub/voice_samples/
 gipsy_hub/web/
 gipsy_hub/memory/
 docker-data/hub/memory/
+gipsy_hub/backtest/results/

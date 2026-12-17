@@ -208,6 +208,8 @@ Open these in a browser on the PC:
 
 * **Swap a model:** edit `models` for that agent, e.g.
   `"models": ["qwen3:14b", "qwen3:8b"]`. The first installed one is used.
+  To find out which model is best for each agent on your PC, run the
+  backtest: [MODEL-BACKTEST.md](MODEL-BACKTEST.md).
 * **Agent picked wrong?** Add a word to its `keywords`, or remove one that's
   misleading, then restart.
 * **No "drifting" line:** set `"handoff_line": ""` under `router`.
