@@ -51,6 +51,13 @@ answer. It tries the cheapest method first:
    next 5 minutes stays with the agent you were just talking to.
 5. **Otherwise Gipsy answers itself.**
 
+The agent menu in the app sits above all of this. **Auto** runs the steps
+above. Picking a specialist (Striker, Cherno, Crimson) always asks that
+agent. Picking **Gipsy Danger** works the same as Auto, because Gipsy is the
+front door that hands questions on; pinning Gipsy used to switch drifting
+off without saying so. The hub log shows what the app asked for on every
+`Router:` line (`[app asked for: auto]`).
+
 *Why:* keywords are instant and predictable, a model is smarter but costs a
 little time. Using both gets you speed most of the time and good choices for
 the odd ones.

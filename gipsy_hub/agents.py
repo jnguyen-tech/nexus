@@ -224,9 +224,13 @@ class Nexus:
 
     async def route(self, text: str, previous_user: str = "", forced: Optional[str] = None,
                     loaded_model: Optional[str] = None) -> Route:
-        if forced and forced != "auto":
+        # The app's agent menu. "auto" lets the router decide. Picking one
+        # specialist (e.g. Striker) always asks that agent. Picking Gipsy
+        # counts as "auto": Gipsy is the front door that hands questions to
+        # the others, so pinning Gipsy would silently switch drifting off.
+        if forced and forced.lower().strip() != "auto":
             a = self.get(forced)
-            if a:
+            if a and a.key != self.home.key:
                 return Route(a, "forced")
         a = self.by_name(text)
         if a:

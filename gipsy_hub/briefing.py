@@ -477,7 +477,7 @@ TOOLS: list[dict[str, Any]] = [
                 "type": "object",
                 "properties": {
                     "days": {"type": "integer", "description": "How many days to cover, default 7"},
-                    "start": {"type": "string", "description": "First day as YYYY-MM-DD, default today"},
+                    "start": {"type": "string", "description": "Leave this out for this week (it starts today). Only for another week: its first day as YYYY-MM-DD"},
                 },
             },
         },
@@ -513,6 +513,24 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+async def _tool_week(days: int = 7, start: str = "") -> dict[str, Any]:
+    """get_week_agenda as the models call it. Small models often guess a
+    start date a few days back (they think "this week" began on Saturday or
+    Monday), which shows days that are already over. If the guessed range
+    still includes today, start from today instead. A range that is wholly
+    in the past ("what did I have last week?") is left alone."""
+    if start:
+        try:
+            first = date.fromisoformat(start)
+        except ValueError:
+            first = None
+        now = today()
+        span = max(1, min(int(days or 7), 31))
+        if first is None or first < now <= first + timedelta(days=span - 1):
+            start = ""
+    return await week_agenda(days, start)
+
+
 async def _tool_add(title: str, due: str = "", kind: str = "task") -> dict[str, Any]:
     return {"added": await add_task(title, due, kind)}
 
@@ -521,7 +539,7 @@ async def _tool_done(task: str) -> dict[str, Any]:
     return {"completed": await complete_task(task)}
 
 
-FUNCTIONS = {"get_week_agenda": week_agenda, "add_task": _tool_add, "complete_task": _tool_done}
+FUNCTIONS = {"get_week_agenda": _tool_week, "add_task": _tool_add, "complete_task": _tool_done}
 
 DESCRIPTIONS = {
     "get_week_agenda": lambda a: "Checking your week",

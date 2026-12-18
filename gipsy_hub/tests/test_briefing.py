@@ -111,6 +111,24 @@ class BriefingTests(unittest.TestCase):
         sat = next(d for d in wk["days"] if d["date"] == "2026-11-21")
         self.assertEqual(sat["items"], [])
 
+    def test_this_week_starts_today_even_if_the_model_guesses_earlier(self):
+        # qwen3 asked for 2026-12-12 on Thursday 2026-12-17 and John got days
+        # that were already over. A range that includes today starts today.
+        real = briefing.today
+        briefing.today = lambda: date(2026, 12, 17)
+        try:
+            wk = run(briefing.FUNCTIONS["get_week_agenda"](days=7, start="2026-12-12"))
+            self.assertEqual(wk["start"], "2026-12-17")
+            wk = run(briefing.FUNCTIONS["get_week_agenda"](days=7, start="not a date"))
+            self.assertEqual(wk["start"], "2026-12-17")
+            # Last week, or next week, is kept as asked.
+            wk = run(briefing.FUNCTIONS["get_week_agenda"](days=7, start="2026-12-07"))
+            self.assertEqual(wk["start"], "2026-12-07")
+            wk = run(briefing.FUNCTIONS["get_week_agenda"](days=7, start="2026-12-21"))
+            self.assertEqual(wk["start"], "2026-12-21")
+        finally:
+            briefing.today = real
+
     def test_broken_calendar_is_reported_not_fatal(self):
         briefing.init({"calendars": [{"name": "Broken", "url": "https://x/broken.ics"}]})
         briefing._ics_cache["https://x/broken.ics"] = (1e18, b"not a calendar")
