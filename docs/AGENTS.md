@@ -213,11 +213,14 @@ The helmet stays on until the router sends the conversation back to Gipsy
 border use the agent's colour too.
 
 **Each agent's voice.** `agents.json` has a `"voice"` for every agent: a
-preset from Settings > Voice, or empty for Gipsy's own voice. Out of the box
-Striker speaks with "northern" and Cherno with "obadiah" (both Piper, no extra
-install); Crimson and Coyote use Gipsy's voice. The "Drifting to..." line is
-always said by Gipsy. If a preset isn't installed (a Kokoro one before
-`install_better_voices.bat`), that agent falls back to Gipsy's voice.
+preset from Settings > Voice, or empty for Gipsy's own voice. Each agent has
+its own voice inspired by its Jaeger's crew: Striker `eureka` (Australian),
+Cherno `alpha` (deep, slow, Russian accent), Crimson `typhoon` (brisk, light
+Chinese accent) and Coyote `tango` (calm, clipped). Why each one, the other
+options and how to hear them (`make_agent_voices.bat`): [VOICE.md](VOICE.md#each-agents-own-voice).
+The "Drifting to..." line is always said by Gipsy. If a voice isn't installed
+(a Kokoro one before `install_better_voices.bat`) or fails to load, that
+agent falls back to Gipsy's voice.
 
 To see every helmet and the drift on your PC without the hub:
 `flutter run -t tool/visor_gallery.dart` in `gipsy_app`.

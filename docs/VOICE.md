@@ -25,6 +25,49 @@ commanding. It's made on your PC by taking a stock voice and reshaping it.
 New Piper voices download by themselves the first time you pick them (about
 60 MB each). Kokoro downloads about 340 MB the first time.
 
+## Each agent's own voice
+
+Gipsy keeps its deep British commander voice. The other four agents now have
+voices of their own, inspired by the crews of the Jaegers they're named
+after: the **accent and the temperament**, not any actor. Same rule as
+Gipsy: every voice is a stock voice its makers released for anyone to use,
+reshaped with pitch, pace, warmth and grit.
+
+| Agent | Voice (in `agents.json`) | What it sounds like | Why | Install |
+|---|---|---|---|---|
+| Striker Eureka | `eureka` | Confident, quick Australian, slightly deeper | Striker's crew is a father and son from Australia. Piper's VCTK voice pack has two Australian speakers; this is the one from Sydney | nothing |
+| | `eureka_alt` | The other Australian speaker, a bit older and rounder | Second option | nothing |
+| Cherno Alpha | `alpha` | Deep, slow, heavy, Russian accent | Cherno is the Russian Jaeger: a tank of a machine, so a big slow voice. There's no Russian-accented English voice to download, so a Russian voice reads the English. First the hub swaps each English sound for the nearest Russian one (th becomes s or z, w becomes v, h becomes a throaty kh, r is rolled, vowels are short), which is what gives the accent | nothing |
+| | `alpha_alt` | A second Russian voice, same trick | Second option | nothing |
+| | `alpha_plain` | Deep, slow, heavy, no accent | If the accent sounds too odd | nothing |
+| Crimson Typhoon | `typhoon` | Brisk, precise, clean, light Chinese accent | Crimson's crew are triplets from Hong Kong, and it's the fast, three-armed one, so the scheduler talks quickly and exactly. Kokoro's Mandarin male voice reading English, with a little Daniel mixed in so every word stays clear | `install_better_voices.bat` |
+| | `typhoon_alt` | Stronger accent | Kokoro's other Mandarin male, unmixed | `install_better_voices.bat` |
+| Coyote Tango | `tango` | Calm, low, clipped, like an officer on the radio | Coyote is the old veteran Jaeger, so the scout gives short, steady status reports. Kokoro's calm Daniel blended with the low American Onyx | `install_better_voices.bat` |
+| | `tango_lite` | Calm, clipped London voice | Works without Kokoro | nothing |
+
+The "Drifting to..." line is always said in Gipsy's voice, then the agent
+answers in its own. If an agent's voice isn't installed yet (Kokoro ones
+before `install_better_voices.bat`) or fails to load, Gipsy's voice answers
+instead, so nothing ever goes silent.
+
+The talking speed slider still works: it speeds every agent up or slows it
+down by the same amount, so Crimson stays faster than Cherno.
+
+### Listen and pick, on your PC
+
+1. Update the hub (`git pull` in `D:\Nexus\nexus`, or GitHub Desktop >
+   Fetch > Pull), then close the hub (`stop_hub.bat`).
+2. Optional: double-click `install_better_voices.bat` if you haven't yet.
+   *Why:* Crimson's and Coyote's best voices use Kokoro.
+3. Double-click **`make_agent_voices.bat`**.
+   *Why:* each agent says one line in character in every voice made for it,
+   and the folder `gipsy_hub\voice_samples\agents` opens. The first run
+   downloads three new Piper voices (about 60 MB each), so give it a minute.
+   Files are named like `3-cherno-A-alpha.wav`: agent, option, voice name.
+4. To swap one, open `gipsy_hub\agents.json`, find the agent, and set its
+   `"voice"` to the name at the end of the file you liked (for example
+   `"alpha_plain"`). Save, then start the hub again.
+
 ## Step by step
 
 ### 1. Update the hub
