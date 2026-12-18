@@ -17,3 +17,4 @@ ddgs>=9.0
 icalendar>=6.0
 recurring-ical-events>=3.0
 tzdata>=2024.1  # time zones on Windows
+pypdf>=5.0  # reads the text out of PDFs you add to a project

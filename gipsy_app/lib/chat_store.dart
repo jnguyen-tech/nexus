@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// One saved conversation in the sidebar's chat history.
 class SavedChat {
-  SavedChat({required this.id, required this.title, required this.updated, required this.lines});
+  SavedChat({required this.id, required this.title, required this.updated, required this.lines, this.projectId});
 
   /// A unique name for the chat (the time it started, in milliseconds).
   final String id;
@@ -16,17 +16,22 @@ class SavedChat {
   /// Each message as {role, text, agentKey, agentName}.
   List<Map<String, String?>> lines;
 
+  /// The project this chat belongs to (an id from the hub), or null.
+  String? projectId;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
     'updated': updated.millisecondsSinceEpoch,
     'lines': lines,
+    'projectId': ?projectId,
   };
 
   static SavedChat fromJson(Map<String, dynamic> j) => SavedChat(
     id: j['id'] as String,
     title: j['title'] as String? ?? 'Chat',
     updated: DateTime.fromMillisecondsSinceEpoch(j['updated'] as int? ?? 0),
+    projectId: j['projectId'] as String?,
     lines: [
       for (final l in (j['lines'] as List? ?? []).cast<Map<String, dynamic>>())
         l.map((k, v) => MapEntry(k, v as String?)),
@@ -83,6 +88,12 @@ class ChatStore {
 
   Future<void> delete(String id) async {
     chats.removeWhere((c) => c.id == id);
+    await _save();
+  }
+
+  /// Removes every chat that belonged to a deleted project.
+  Future<void> deleteProjectChats(String projectId) async {
+    chats.removeWhere((c) => c.projectId == projectId);
     await _save();
   }
 

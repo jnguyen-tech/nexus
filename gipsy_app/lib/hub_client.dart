@@ -87,11 +87,18 @@ class HubClient {
 
   /// Streams a reply. [history] is the whole conversation so far.
   /// [agent] is "auto" (the hub's router picks) or an agent key to skip the router.
-  Stream<ChatEvent> chat(List<Map<String, String>> history, {required String model, String agent = 'auto'}) async* {
+  /// [project] is the id of the project this chat belongs to, so the hub
+  /// adds that project's instructions, notes and files to the prompt.
+  Stream<ChatEvent> chat(
+    List<Map<String, String>> history, {
+    required String model,
+    String agent = 'auto',
+    String? project,
+  }) async* {
     final base = await _base();
     final req = http.Request('POST', Uri.parse('$base/api/chat'))
       ..headers.addAll({..._headers, 'Content-Type': 'application/json'})
-      ..body = jsonEncode({'messages': history, 'model': model, 'agent': agent});
+      ..body = jsonEncode({'messages': history, 'model': model, 'agent': agent, 'project': ?project});
     final http.StreamedResponse res;
     try {
       res = await _http.send(req).timeout(const Duration(seconds: 15));
@@ -194,9 +201,7 @@ class HubClient {
     final r = await _http.get(Uri.parse('$base/api/agents'), headers: _headers).timeout(const Duration(seconds: 5));
     if (r.statusCode != 200) return {};
     final list = (jsonDecode(r.body) as Map<String, dynamic>)['agents'] as List? ?? [];
-    return {
-      for (final a in list.cast<Map<String, dynamic>>()) a['key'] as String: a['enabled'] != false,
-    };
+    return {for (final a in list.cast<Map<String, dynamic>>()) a['key'] as String: a['enabled'] != false};
   }
 
   /// Kaiju alert settings: {line, has_song, song_ext, rate}.
@@ -282,6 +287,108 @@ class HubClient {
     final base = await _base();
     await _http.delete(Uri.parse('$base/api/calendars/$id'), headers: _headers).timeout(const Duration(seconds: 10));
   }
+}
+
+extension ProjectsApi on HubClient {
+  // ------------------------------------------------------------ projects --
+  // Projects live on the PC (gipsy_hub/projects.py) so every device sees the
+  // same ones, and the hub can read their files when you ask something.
+
+  static String _detail(http.Response r, String fallback) {
+    try {
+      final d = (jsonDecode(r.body) as Map?)?['detail'];
+      if (d is String) return d;
+    } catch (_) {}
+    if (r.statusCode == 404 || r.statusCode == 405) return 'Update Nexus on the PC to use projects (git pull).';
+    return '$fallback (${r.statusCode})';
+  }
+
+  Future<List<Project>> projects() async {
+    final base = await _base();
+    final r = await _http.get(Uri.parse('$base/api/projects'), headers: _headers).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw HubException(_detail(r, 'Couldn\'t load projects'));
+    return [for (final j in (jsonDecode(r.body) as List).cast<Map<String, dynamic>>()) Project.fromJson(j)];
+  }
+
+  Future<Project> createProject(String name, {String instructions = '', String notes = ''}) async {
+    final base = await _base();
+    final r = await _http
+        .post(
+          Uri.parse('$base/api/projects'),
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode({'name': name, 'instructions': instructions, 'notes': notes}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw HubException(_detail(r, 'Couldn\'t create the project'));
+    return Project.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// Saves whichever of [name], [instructions], [notes] you pass.
+  Future<Project> updateProject(String id, {String? name, String? instructions, String? notes}) async {
+    final base = await _base();
+    final r = await _http
+        .put(
+          Uri.parse('$base/api/projects/$id'),
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode({'name': ?name, 'instructions': ?instructions, 'notes': ?notes}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw HubException(_detail(r, 'Couldn\'t save the project'));
+    return Project.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteProject(String id) async {
+    final base = await _base();
+    await _http.delete(Uri.parse('$base/api/projects/$id'), headers: _headers).timeout(const Duration(seconds: 10));
+  }
+
+  /// Uploads a file's bytes (works the same on web, phone and PC).
+  Future<Project> addProjectFile(String id, String fileName, Uint8List bytes) async {
+    final base = await _base();
+    final req = http.MultipartRequest('POST', Uri.parse('$base/api/projects/$id/files'))
+      ..headers.addAll(_headers)
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+    final res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 120)));
+    if (res.statusCode != 200) throw HubException(_detail(res, 'Couldn\'t add $fileName'));
+    return Project.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteProjectFile(String id, String fileName) async {
+    final base = await _base();
+    await _http
+        .delete(Uri.parse('$base/api/projects/$id/files/${Uri.encodeComponent(fileName)}'), headers: _headers)
+        .timeout(const Duration(seconds: 10));
+  }
+}
+
+/// A project as the hub sends it.
+class Project {
+  Project({
+    required this.id,
+    required this.name,
+    this.instructions = '',
+    this.notes = '',
+    this.files = const [],
+    this.updated = 0,
+  });
+
+  final String id;
+  final String name;
+  final String instructions;
+  final String notes;
+
+  /// Each file as {name, bytes, chars}.
+  final List<Map<String, dynamic>> files;
+  final int updated;
+
+  static Project fromJson(Map<String, dynamic> j) => Project(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? 'Project',
+    instructions: j['instructions'] as String? ?? '',
+    notes: j['notes'] as String? ?? '',
+    files: (j['files'] as List? ?? []).cast<Map<String, dynamic>>(),
+    updated: j['updated'] as int? ?? 0,
+  );
 }
 
 class HubException implements Exception {

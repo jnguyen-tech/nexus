@@ -45,6 +45,7 @@ from knowledge import KnowledgePack
 import agents as agents_mod
 import idle as idle_mod
 import memory as memory_mod
+import projects as projects_mod
 import markets
 import briefing
 import voice as voice_mod
@@ -79,6 +80,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "daily_model": "qwen3:8b",
     "deep_model": "qwen3:14b",
     "context_length": 16384,
+    # Projects: how many characters of a project's instructions, notes and
+    # files go into each question (about 4 characters per token, so 8000 is
+    # roughly 2000 of the 16384 tokens above).
+    "project_context_chars": 8000,
     "keep_alive": "15m",
     # Gipsy's voice. See voice.py for the list (or GET /api/voices):
     # "commander" (default, Piper), "marshal" (best, needs Kokoro), "classic"...
@@ -209,6 +214,7 @@ AGENTS = agents_mod.Nexus(AGENTS_PATH, CFG)
 IDLE = idle_mod.IdleWatch(AGENTS)
 AGENTS.idle = IDLE
 MEMORY = memory_mod.Memory(DATA_DIR / "memory", CFG)
+PROJECTS = projects_mod.Projects(DATA_DIR / "projects", int(CFG.get("project_context_chars", 8000)))
 memory_mod.install_tools(MEMORY, _tools_module)
 
 # ------------------------------------------------------------------ auth ----
@@ -460,6 +466,8 @@ class ChatIn(BaseModel):
     # Which Nexus agent answers: "auto" (the router decides) or a key from
     # agents.json, e.g. "striker", to skip the router.
     agent: Optional[str] = None
+    # Id of the project this chat belongs to (see projects.py), or empty.
+    project: Optional[str] = None
 
 
 def resolve_model(name: Optional[str]) -> str:
@@ -618,6 +626,20 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
             yield ev("tool", name="vram", text=f"Swapping models: {', '.join(gone)} out, {model} in")
 
     messages: list[dict[str, Any]] = system_messages(agent)
+    if body.project:
+        # Chat inside a project: add its instructions, notes and the file
+        # pieces that match the question, as a second system message.
+        users = [m["content"] for m in history if m["role"] == "user"]
+        question = "\n".join(users[-2:])
+        try:
+            ctx = PROJECTS.context(body.project, question)
+        except Exception as e:
+            log.warning("Project context failed: %s", e)
+            ctx = None
+        if ctx:
+            project_name, project_text = ctx
+            messages.append({"role": "system", "content": project_text})
+            yield ev("tool", name="project", text=f"Using project: {project_name}")
     first_word: Optional[float] = None
 
     use_knowledge = agent.knowledge if agent else True
@@ -850,6 +872,74 @@ async def memory_notes() -> dict[str, Any]:
 @app.delete("/api/memory/notes/{note_id}", dependencies=[Depends(check_key)])
 async def memory_forget(note_id: str) -> dict[str, bool]:
     return {"deleted": await MEMORY.forget(note_id)}
+
+
+# -------------------------------------------------------------- projects ----
+# Folders for chats with shared instructions, notes and files (projects.py).
+
+
+class ProjectIn(BaseModel):
+    name: Optional[str] = None
+    instructions: Optional[str] = None
+    notes: Optional[str] = None
+
+
+@app.get("/api/projects", dependencies=[Depends(check_key)])
+async def projects_list() -> list[dict[str, Any]]:
+    return PROJECTS.list()
+
+
+@app.post("/api/projects", dependencies=[Depends(check_key)])
+async def projects_create(body: ProjectIn) -> dict[str, Any]:
+    try:
+        return PROJECTS.create(body.name or "", body.instructions or "", body.notes or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/projects/{pid}", dependencies=[Depends(check_key)])
+async def projects_get(pid: str) -> dict[str, Any]:
+    try:
+        return PROJECTS.get(pid)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.put("/api/projects/{pid}", dependencies=[Depends(check_key)])
+async def projects_update(pid: str, body: ProjectIn) -> dict[str, Any]:
+    try:
+        return PROJECTS.update(pid, name=body.name, instructions=body.instructions, notes=body.notes)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/projects/{pid}", dependencies=[Depends(check_key)])
+async def projects_delete(pid: str) -> dict[str, bool]:
+    try:
+        return {"deleted": PROJECTS.delete(pid)}
+    except LookupError:
+        return {"deleted": False}
+
+
+@app.post("/api/projects/{pid}/files", dependencies=[Depends(check_key)])
+async def projects_add_file(pid: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    data = await file.read()
+    try:
+        return await asyncio.to_thread(PROJECTS.add_file, pid, file.filename or "file.txt", data)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/projects/{pid}/files/{name}", dependencies=[Depends(check_key)])
+async def projects_delete_file(pid: str, name: str) -> dict[str, bool]:
+    try:
+        return {"deleted": PROJECTS.delete_file(pid, name)}
+    except LookupError:
+        return {"deleted": False}
 
 
 # ------------------------------------------------------------- this week ----
