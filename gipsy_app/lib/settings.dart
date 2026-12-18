@@ -19,8 +19,15 @@ class GipsySettings extends ChangeNotifier {
   /// such as "striker" to always ask that agent. Set from the agent menu.
   String agent = 'auto';
 
-  /// Speak replies out loud.
-  bool voiceReplies = true;
+  /// When replies are spoken out loud:
+  /// "voice"  = only when you talked to Nexus (wake word or mic button),
+  ///            typed messages get a silent text reply. The default.
+  /// "always" = every reply, typed or spoken.
+  /// "off"    = never; text only.
+  String speakReplies = 'voice';
+
+  /// True if a reply should be read aloud. [spoken] = you asked by voice.
+  bool shouldSpeak({required bool spoken}) => speakReplies == 'always' || (speakReplies == 'voice' && spoken);
 
   /// Listen for "Hey Gipsy" while the app is open.
   bool wakeWord = true;
@@ -40,7 +47,10 @@ class GipsySettings extends ChangeNotifier {
     apiKey = p.getString('${_k}apiKey') ?? apiKey;
     model = p.getString('${_k}model') ?? model;
     agent = p.getString('${_k}agent') ?? agent;
-    voiceReplies = p.getBool('${_k}voiceReplies') ?? voiceReplies;
+    // Older versions saved an on/off switch. Turned off stays off;
+    // turned on becomes the new "when I talk to it" default.
+    final old = p.getBool('${_k}voiceReplies');
+    speakReplies = p.getString('${_k}speakReplies') ?? (old == false ? 'off' : speakReplies);
     wakeWord = p.getBool('${_k}wakeWord') ?? wakeWord;
     conversationMode = p.getBool('${_k}conversationMode') ?? conversationMode;
     showThinking = p.getBool('${_k}showThinking') ?? showThinking;
@@ -54,7 +64,7 @@ class GipsySettings extends ChangeNotifier {
     await p.setString('${_k}apiKey', apiKey.trim());
     await p.setString('${_k}model', model);
     await p.setString('${_k}agent', agent);
-    await p.setBool('${_k}voiceReplies', voiceReplies);
+    await p.setString('${_k}speakReplies', speakReplies);
     await p.setBool('${_k}wakeWord', wakeWord);
     await p.setBool('${_k}conversationMode', conversationMode);
     await p.setBool('${_k}showThinking', showThinking);

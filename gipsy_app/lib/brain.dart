@@ -233,7 +233,7 @@ class GipsyBrain extends ChangeNotifier {
       if (rest.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= 2) {
         // "Hey Gipsy, what's the weather" -> answer straight away
         _setMode(GipsyMode.idle);
-        await ask(rest);
+        await ask(rest, spoken: true);
       } else {
         await wakeAndListen();
       }
@@ -281,11 +281,13 @@ class GipsyBrain extends ChangeNotifier {
       _scheduleSleep(seconds: 8);
       return;
     }
-    await ask(heard);
+    await ask(heard, spoken: true);
   }
 
   /// Send a message (typed or spoken) and handle the reply.
-  Future<void> ask(String text) async {
+  /// [spoken] is true when it came from the mic, so the reply can be read
+  /// aloud only when you talked (see Settings > Speak replies).
+  Future<void> ask(String text, {bool spoken = false}) async {
     text = text.trim();
     if (text.isEmpty) return;
     if (_busy) await cancel();
@@ -310,7 +312,7 @@ class GipsyBrain extends ChangeNotifier {
         .toList();
 
     final splitter = SentenceSplitter();
-    final speak = settings.voiceReplies;
+    final speak = settings.shouldSpeak(spoken: spoken);
     var gotError = false;
 
     // Keep sentence order: chain TTS requests one after another.
@@ -431,7 +433,8 @@ class GipsyBrain extends ChangeNotifier {
       final line = (info['line'] as String?) ?? 'Kaiju sighted. Suit up.';
       reply.text = '⚠ KAIJU ALERT\n$line';
       notifyListeners();
-      if (settings.voiceReplies) {
+      if (settings.speakReplies != 'off') {
+        // the battle line is the point, so typed alerts speak too
         final wav = await hub.speak(line);
         if (gen != _generation) return;
         mouth.enqueue(wav);
@@ -522,12 +525,14 @@ class GipsyBrain extends ChangeNotifier {
     if (_busy) cancel();
     lines
       ..clear()
-      ..addAll(saved.lines.map((l) {
-        final line = ChatLine(l['role'] ?? 'assistant', l['text'] ?? '');
-        line.agentKey = l['agentKey'];
-        line.agentName = l['agentName'];
-        return line;
-      }));
+      ..addAll(
+        saved.lines.map((l) {
+          final line = ChatLine(l['role'] ?? 'assistant', l['text'] ?? '');
+          line.agentKey = l['agentKey'];
+          line.agentName = l['agentName'];
+          return line;
+        }),
+      );
     currentChatId = id;
     // Wear the helmet of whoever answered last in that chat.
     final last = lines.lastWhere((l) => l.agentKey != null, orElse: () => ChatLine('assistant', ''));
