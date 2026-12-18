@@ -12,4 +12,5 @@ docker-data/
 gipsy_hub/voice_samples/
 gipsy_hub/web/
 gipsy_hub/memory/
+gipsy_hub/projects/
 docker-data/hub/memory/

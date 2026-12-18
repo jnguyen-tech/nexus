@@ -48,8 +48,9 @@ flowchart LR
 
 | Feature | How |
 |---|---|
-| Chat | Type or talk. Replies stream in word by word. |
-| Voice out | Gipsy's own deep, warm, gravelly British voice, made on the PC by reshaping stock voices (pitch, pace, warmth, grit). Pick from several in Settings > Voice, with a preview button. Gipsy starts talking after the first phrase, without waiting for the whole answer. See [docs/VOICE.md](docs/VOICE.md). |
+| Chat | Type or talk. Replies stream in word by word. Delete a chat from its "..." menu (or press and hold it on a phone). |
+| Projects | Folders for chats about one thing (a class, the robot build), each with instructions, notes and files (PDF, text, code) that every agent reads before answering. See [docs/PROJECTS.md](docs/PROJECTS.md). |
+| Voice out | Gipsy's own deep, warm, gravelly British voice, made on the PC by reshaping stock voices (pitch, pace, warmth, grit). Pick from several in Settings > Voice, with a preview button. Replies are spoken when you talk to Nexus and stay quiet when you type (change it to Always or Off in Settings > Voice). Gipsy starts talking after the first phrase, without waiting for the whole answer. See [docs/VOICE.md](docs/VOICE.md). |
 | Voice in | Tap the visor or the mic. Whisper on the PC writes down what you said. |
 | "Hey Gipsy" | While the app is open, Gipsy sleeps with its visor dark. Say "Hey Gipsy" and the visor turns orange. "Hey Gipsy, what's 12 times 9?" works in one go. |
 | Conversation mode | After answering, Gipsy listens for a follow-up. If you stay quiet it goes back to sleep. |

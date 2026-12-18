@@ -52,6 +52,53 @@ class GipsyBrain extends ChangeNotifier {
   /// Which saved chat is on screen (null = a new chat nobody has typed in yet).
   String? currentChatId;
 
+  /// Projects from the hub (folders of chats with shared instructions,
+  /// notes and files). Refreshed when you open the Projects page.
+  List<Project> projects = [];
+
+  /// The project the chat on screen belongs to, or null for a plain chat.
+  /// Every question in it is sent with this id so agents get the context.
+  String? currentProjectId;
+
+  Project? get currentProject => projectById(currentProjectId);
+
+  Project? projectById(String? id) {
+    for (final p in projects) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  Future<void> _loadProjectsQuietly() async {
+    try {
+      await loadProjects();
+    } catch (_) {
+      // An older hub without projects: the Projects page explains it.
+    }
+  }
+
+  Future<void> loadProjects() async {
+    projects = await hub.projects();
+    notifyListeners();
+  }
+
+  /// Start a new, empty chat inside [project].
+  void newChatInProject(Project project) {
+    clearChat();
+    currentProjectId = project.id;
+    if (projectById(project.id) == null) projects = [project, ...projects];
+    notifyListeners();
+  }
+
+  /// Deletes a project on the PC and its chats on this device.
+  Future<void> deleteProject(String id) async {
+    await hub.deleteProject(id);
+    await history.deleteProjectChats(id);
+    projects = projects.where((p) => p.id != id).toList();
+    if (currentProjectId == id) clearChat();
+    notifyListeners();
+  }
+
   /// Agents switched on in the hub's agents.json. Empty = not known yet,
   /// so the agent menu treats them all as available.
   Map<String, bool> agentsOn = {};
@@ -131,6 +178,7 @@ class GipsyBrain extends ChangeNotifier {
       } else {
         status = 'Online via ${settings.candidateUrls.length > 1 ? settings.describe(hubInfo!.url) : hubInfo!.url}';
         unawaited(_loadAgents());
+        unawaited(_loadProjectsQuietly());
         final problems = hubInfo!.problems;
         if (problems.containsKey('hearing')) status += ' · hearing is broken: ${problems['hearing']}';
         if (problems.containsKey('voice')) status += ' · voice problem: ${problems['voice']}';
@@ -341,7 +389,12 @@ class GipsyBrain extends ChangeNotifier {
     }
 
     try {
-      await for (final ev in hub.chat(history, model: settings.model, agent: settings.agent)) {
+      await for (final ev in hub.chat(
+        history,
+        model: settings.model,
+        agent: settings.agent,
+        project: currentProjectId,
+      )) {
         if (gen != _generation) return;
         switch (ev.type) {
           case 'thinking':
@@ -514,6 +567,7 @@ class GipsyBrain extends ChangeNotifier {
     if (_busy) cancel();
     lines.clear();
     currentChatId = null;
+    currentProjectId = null;
     _driftTo(settings.agent == 'auto' ? 'gipsy' : settings.agent);
     notifyListeners();
   }
@@ -534,6 +588,7 @@ class GipsyBrain extends ChangeNotifier {
         }),
       );
     currentChatId = id;
+    currentProjectId = saved.projectId;
     // Wear the helmet of whoever answered last in that chat.
     final last = lines.lastWhere((l) => l.agentKey != null, orElse: () => ChatLine('assistant', ''));
     _driftTo(last.agentKey ?? 'gipsy');
@@ -561,6 +616,7 @@ class GipsyBrain extends ChangeNotifier {
         id: currentChatId!,
         title: old?.title ?? ChatStore.titleFrom(firstQuestion.text),
         updated: DateTime.now(),
+        projectId: currentProjectId,
         lines: [
           for (final l in kept) {'role': l.role, 'text': l.text, 'agentKey': l.agentKey, 'agentName': l.agentName},
         ],

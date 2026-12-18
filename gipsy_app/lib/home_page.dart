@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'agent_look.dart';
 import 'brain.dart';
+import 'projects_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 import 'visor.dart';
@@ -14,7 +15,8 @@ import 'week_page.dart';
 ///   +-----------+------------------------------------------+
 ///   | sidebar   |                            [NEXUS logo]  |
 ///   | New chat  |              (helmet visor)              |
-///   | This week |        Good evening. What's the mission? |
+///   | Projects  |        Good evening. What's the mission? |
+///   | This week |                                          |
 ///   | Settings  |      [ message box  | agent v | brain v ]|
 ///   | Chats...  |          suggestions                     |
 ///   +-----------+------------------------------------------+
@@ -96,6 +98,8 @@ class _HomePageState extends State<HomePage> {
     await brain.settingsChanged();
   }
 
+  void _openProjects() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProjectsPage(brain: brain)));
+
   void _openWeek() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeekPage(hub: brain.hub)));
 
   String get _modeLabel {
@@ -123,6 +127,10 @@ class _HomePageState extends State<HomePage> {
       onOpenChat: (id) {
         brain.openChat(id);
         _closeDrawer();
+      },
+      onProjects: () {
+        _closeDrawer();
+        _openProjects();
       },
       onWeek: () {
         _closeDrawer();
@@ -162,7 +170,36 @@ class _HomePageState extends State<HomePage> {
 
   Widget _main({required bool showMenuButton, required bool wide}) {
     final chatting = brain.lines.isNotEmpty;
-    final composer = _Composer(brain: brain, input: _input, focus: _inputFocus, onSend: _send);
+    final project = brain.currentProject;
+    final box = _Composer(brain: brain, input: _input, focus: _inputFocus, onSend: _send);
+    // In a project chat, a chip above the box says which project the agents
+    // are reading. The x leaves the project (starts a plain new chat).
+    final Widget composer = project == null
+        ? box
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8, left: 4),
+                child: InputChip(
+                  avatar: const Icon(Icons.folder_outlined, size: 16, color: GipsyColors.amber),
+                  label: Text(project.name, style: const TextStyle(fontSize: 12.5)),
+                  tooltip: 'Agents read this project\'s instructions, notes and files',
+                  backgroundColor: NexusUi.field,
+                  side: const BorderSide(color: NexusUi.line),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProjectPage(brain: brain, project: project),
+                    ),
+                  ),
+                  onDeleted: brain.clearChat,
+                  deleteButtonTooltipMessage: 'Leave project',
+                ),
+              ),
+              box,
+            ],
+          );
     return Column(
       children: [
         _TopBar(
@@ -302,6 +339,7 @@ class _Sidebar extends StatefulWidget {
     required this.brain,
     required this.onNewChat,
     required this.onOpenChat,
+    required this.onProjects,
     required this.onWeek,
     required this.onSettings,
     required this.onCollapse,
@@ -309,6 +347,7 @@ class _Sidebar extends StatefulWidget {
   final GipsyBrain brain;
   final VoidCallback onNewChat;
   final ValueChanged<String> onOpenChat;
+  final VoidCallback onProjects;
   final VoidCallback onWeek;
   final VoidCallback onSettings;
   final VoidCallback onCollapse;
@@ -393,6 +432,7 @@ class _SidebarState extends State<_Sidebar> {
             child: _NewChatButton(onTap: widget.onNewChat),
           ),
           const SizedBox(height: 8),
+          _NavItem(icon: Icons.folder_outlined, label: 'Projects', onTap: widget.onProjects),
           _NavItem(icon: Icons.calendar_month_outlined, label: 'This week', onTap: widget.onWeek),
           _NavItem(icon: Icons.tune, label: 'Settings', onTap: widget.onSettings),
           const Padding(
@@ -416,6 +456,7 @@ class _SidebarState extends State<_Sidebar> {
                     itemCount: chats.length,
                     itemBuilder: (_, i) => _ChatTile(
                       title: chats[i].title,
+                      project: brain.projectById(chats[i].projectId)?.name,
                       selected: chats[i].id == brain.currentChatId,
                       onTap: () => widget.onOpenChat(chats[i].id),
                       onDelete: () => brain.deleteChat(chats[i].id),
@@ -529,8 +570,17 @@ class _NavItem extends StatelessWidget {
 /// One past chat. The "..." menu appears on hover (or on the open chat).
 /// On a phone or tablet (no mouse to hover), press and hold a chat instead.
 class _ChatTile extends StatefulWidget {
-  const _ChatTile({required this.title, required this.selected, required this.onTap, required this.onDelete});
+  const _ChatTile({
+    required this.title,
+    this.project,
+    required this.selected,
+    required this.onTap,
+    required this.onDelete,
+  });
   final String title;
+
+  /// Name of the project this chat is in, shown as a small folder icon.
+  final String? project;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onDelete;
@@ -582,6 +632,14 @@ class _ChatTileState extends State<_ChatTile> {
               height: 40,
               child: Row(
                 children: [
+                  if (widget.project != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Tooltip(
+                        message: widget.project!,
+                        child: const Icon(Icons.folder_outlined, size: 14, color: NexusUi.muted),
+                      ),
+                    ),
                   Expanded(
                     child: Text(
                       widget.title,
