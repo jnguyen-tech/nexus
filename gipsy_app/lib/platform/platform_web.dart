@@ -51,6 +51,10 @@ String? micProblem() {
   return null;
 }
 
+/// A web page can't start programs on the PC, so the hub must already be
+/// running (auto-start at login does that). Always false here.
+Future<bool> startLocalHub() async => false;
+
 /// Plays one sound at a time with the Web Audio API.
 ///
 /// Web Audio is used instead of an <audio> tag because once it has been
