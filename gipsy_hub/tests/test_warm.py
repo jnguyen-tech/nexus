@@ -5,6 +5,7 @@ A fake Ollama runs on a local port; nothing real is started.
 """
 
 import asyncio
+import os
 import socket
 import sys
 import threading
@@ -83,10 +84,25 @@ class StartOllamaTests(unittest.TestCase):
         STATE["up"] = True
         self.keeper = ollama_boot.OllamaKeeper({"ollama_url": URL, "start_ollama": True})
         self._find, self._start = ollama_boot.find_ollama, ollama_boot.start_ollama
+        # The CI runs these tests inside the hub's Docker image, which sets
+        # GIPSY_IN_DOCKER=1 (and there the hub must never start Ollama).
+        self._docker = os.environ.pop("GIPSY_IN_DOCKER", None)
 
     def tearDown(self):
         ollama_boot.find_ollama, ollama_boot.start_ollama = self._find, self._start
         STATE["up"] = True
+        if self._docker is not None:
+            os.environ["GIPSY_IN_DOCKER"] = self._docker
+
+    def test_never_starts_ollama_from_docker(self):
+        STATE["up"] = False
+        os.environ["GIPSY_IN_DOCKER"] = "1"
+        try:
+            ollama_boot.start_ollama = lambda cmd: self.fail("Docker can't start Ollama on the PC")
+            self.assertFalse(self.keeper.may_start)
+            self.assertFalse(run(self.keeper.ensure_running(wait=1)))
+        finally:
+            os.environ.pop("GIPSY_IN_DOCKER", None)
 
     def test_is_local(self):
         self.assertTrue(ollama_boot.is_local("http://127.0.0.1:11434"))
