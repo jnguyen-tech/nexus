@@ -141,9 +141,178 @@ PRESETS: dict[str, dict[str, Any]] = {
         "grit": 0.15,
         "about": "Kokoro's storyteller British male.",
     },
+    # ---- Nexus agent voices -------------------------------------------
+    # One voice per agent, inspired by the crews of the Jaegers the agents
+    # are named after: an accent and a temperament, never a copy of an
+    # actor. Every one is a stock voice its makers released for anyone to
+    # use, reshaped with the effects above. "agent" marks them: they keep
+    # their own speed relative to the talking speed slider (see preset()).
+    "eureka": {
+        "label": "Eureka (Striker Eureka)",
+        "engine": "piper",
+        # VCTK corpus speaker p326: a young man from Sydney.
+        "voice": "en_GB-vctk-medium",
+        "speaker": "p326",
+        "pitch": 0.94,
+        "pace": 1.10,
+        "warmth": 0.45,
+        "grit": 0.15,
+        "agent": "striker",
+        "about": "Striker's voice: a confident, quick Australian, pitched down a little. Piper, no extra install.",
+    },
+    "eureka_alt": {
+        "label": "Eureka B (Striker, other Australian)",
+        "engine": "piper",
+        # VCTK speaker p374: a second Australian man, a bit older.
+        "voice": "en_GB-vctk-medium",
+        "speaker": "p374",
+        "pitch": 0.93,
+        "pace": 1.06,
+        "warmth": 0.50,
+        "grit": 0.20,
+        "agent": "striker",
+        "about": "A second Australian option for Striker, slightly older and rounder. Piper, no extra install.",
+    },
+    "alpha": {
+        "label": "Alpha (Cherno Alpha)",
+        "engine": "piper",
+        # A Russian voice reading English. The English sounds are swapped for
+        # the nearest Russian ones first (th -> s, w -> v, h -> kh, rolled r,
+        # short vowels), the way a Russian speaker would say them.
+        "voice": "ru_RU-dmitri-medium",
+        "speak_as": "en-us",
+        "accent": "russian",
+        "pitch": 0.86,
+        "pace": 0.90,
+        "warmth": 0.75,
+        "grit": 0.35,
+        "agent": "cherno",
+        "about": "Cherno's voice: deep, slow and heavy, with a Russian accent. Piper, no extra install.",
+    },
+    "alpha_alt": {
+        "label": "Alpha B (Cherno, other Russian)",
+        "engine": "piper",
+        "voice": "ru_RU-denis-medium",
+        "speak_as": "en-us",
+        "accent": "russian",
+        "pitch": 0.88,
+        "pace": 0.92,
+        "warmth": 0.70,
+        "grit": 0.30,
+        "agent": "cherno",
+        "about": "A second Russian-accented option for Cherno. Piper, no extra install.",
+    },
+    "alpha_plain": {
+        "label": "Alpha C (Cherno, no accent)",
+        "engine": "piper",
+        "voice": "en_GB-semaine-medium",
+        "speaker": "obadiah",
+        "pitch": 0.87,
+        "pace": 0.90,
+        "warmth": 0.70,
+        "grit": 0.35,
+        "agent": "cherno",
+        "about": "Cherno without the accent: Obadiah made deeper, slower and heavier. Piper, no extra install.",
+    },
+    "typhoon": {
+        "label": "Typhoon (Crimson Typhoon)",
+        "engine": "kokoro",
+        # Kokoro's Mandarin male voice speaking English gives a light accent;
+        # a little Daniel keeps every word clear.
+        "blend": {"zm_yunjian": 0.8, "bm_daniel": 0.2},
+        "lang": "en-us",
+        "pitch": 0.97,
+        "pace": 1.15,
+        "warmth": 0.20,
+        "grit": 0.0,
+        "agent": "crimson",
+        "about": "Crimson's voice: brisk, precise and clean, with a light Chinese accent. Needs install_better_voices.bat.",
+    },
+    "typhoon_alt": {
+        "label": "Typhoon B (Crimson, stronger accent)",
+        "engine": "kokoro",
+        "blend": {"zm_yunxi": 1.0},
+        "lang": "en-us",
+        "pitch": 0.96,
+        "pace": 1.15,
+        "warmth": 0.20,
+        "grit": 0.0,
+        "agent": "crimson",
+        "about": "Crimson with a stronger accent: Kokoro's younger Mandarin male speaking English. Needs install_better_voices.bat.",
+    },
+    "tango": {
+        "label": "Tango (Coyote Tango)",
+        "engine": "kokoro",
+        # Daniel's calm newsreader delivery with Onyx's low weight underneath.
+        "blend": {"bm_daniel": 0.6, "am_onyx": 0.4},
+        "pitch": 0.90,
+        "pace": 1.10,
+        "warmth": 0.40,
+        "grit": 0.10,
+        "agent": "coyote",
+        "about": "Coyote's voice: calm, low and clipped, like a radio officer. Needs install_better_voices.bat.",
+    },
+    "tango_lite": {
+        "label": "Tango B (Coyote, no install)",
+        "engine": "piper",
+        # VCTK speaker p243: a young man from London.
+        "voice": "en_GB-vctk-medium",
+        "speaker": "p243",
+        "pitch": 0.90,
+        "pace": 1.10,
+        "warmth": 0.40,
+        "grit": 0.10,
+        "agent": "coyote",
+        "about": "A calm, clipped London voice for Coyote that works without Kokoro. Piper, no extra install.",
+    },
 }
 
 DEFAULT_PRESET = "commander"
+
+# Accents for a voice reading a language it wasn't trained on ("accent" in a
+# preset). Each English sound the voice never learned is swapped for the
+# nearest sound it knows, so it says the word the way a native speaker of its
+# own language would. Lists are sounds (IPA symbols from espeak-ng).
+ACCENTS: dict[str, dict[str, list[str]]] = {
+    "russian": {
+        "θ": ["s"],        # think -> sink
+        "ð": ["z"],        # the -> ze
+        "w": ["v"],        # we -> ve
+        "h": ["x"],        # hold -> khold
+        "ɹ": ["r"],        # rolled r
+        "ɾ": ["t"],        # better -> bet-ter, not bedder
+        "l": ["ɭ"],        # dark Russian l
+        "æ": ["ɛ"],        # that -> thet
+        "ɚ": ["ə", "r"],
+        "ɜ": ["ɵ"],
+        "ɔ": ["o"],
+        "ʊ": ["u"],
+        "ᵻ": ["ɪ"],
+        "ŋ": ["n", "ɡ"],   # running -> runnink
+        "ː": [],           # no long vowels
+        "ˌ": [],
+    },
+}
+
+
+def apply_accent(phonemes: list[str], accent: str) -> list[str]:
+    """Swap the sounds of one sentence for an accent (see ACCENTS)."""
+    swaps = ACCENTS.get(accent) or {}
+    out: list[str] = []
+    # Newer voices group vowels ("aɪ" as one item); split them back into
+    # single sounds, which every voice knows.
+    singles = [c for ph in phonemes for c in (ph if len(ph) > 1 and ph.strip() else [ph])]
+    for ph in singles:
+        prev = out[-1] if out else ""
+        if accent == "russian":
+            # Diphthongs said the short way: "go-u" -> "go", "da-ɪ" -> "daj".
+            if ph == "ʊ" and prev == "o":
+                continue
+            if ph == "ɪ" and prev in ("a", "e", "o"):
+                out.append("j")
+                continue
+        out.extend(swaps.get(ph, [ph]))
+    return out
 
 KOKORO_FILES = {
     "model": "kokoro-v1.0.onnx",
@@ -262,7 +431,14 @@ class Voice:
         # previews sound as fast as the real thing.
         v = self.cfg.get("voice_pace_override")
         if v is not None:
-            p["pace"] = float(v)
+            if p.get("agent"):
+                # Agent voices keep their own character (Crimson brisk,
+                # Cherno slow): the slider scales them by the same amount it
+                # scales Gipsy's voice instead of replacing their speed.
+                base = float(PRESETS.get(self.preset_name, {}).get("pace", 1.0) or 1.0)
+                p["pace"] = float(p["pace"]) * float(v) / base
+            else:
+                p["pace"] = float(v)
         p["name"] = name
         return p
 
@@ -285,6 +461,7 @@ class Voice:
                     "available": ok,
                     "why": why,
                     "current": name == self.preset_name,
+                    "agent": p.get("agent", ""),
                 }
             )
         return out
@@ -298,9 +475,26 @@ class Voice:
         urllib.request.urlretrieve(url, part)
         part.replace(dest)
 
-    def _piper_voice(self, name: str):
-        if name in self._piper:
-            return self._piper[name]
+    def _piper_voice(self, name: str, speak_as: str = "", accent: str = ""):
+        key = f"{name}|{speak_as}|{accent}"
+        if key in self._piper:
+            return self._piper[key]
+        voice = self._load_piper(name)
+        if speak_as:
+            # Same model, but it reads the text as another language
+            # (speak_as) and swaps the sounds for the accent. It's its own
+            # loaded copy, so the normal voice is untouched.
+            original = voice.phonemize
+            voice.config.espeak_voice = speak_as
+
+            def phonemize(text: str, _orig=original) -> list[list[str]]:
+                return [apply_accent(s, accent) for s in _orig(text)]
+
+            voice.phonemize = phonemize  # synthesize() calls self.phonemize
+        self._piper[key] = voice
+        return voice
+
+    def _load_piper(self, name: str):
         from piper import PiperVoice
 
         onnx = self.dir / f"{name}.onnx"
@@ -315,7 +509,6 @@ class Voice:
         t = time.perf_counter()
         voice = PiperVoice.load(onnx, use_cuda=bool(self.cfg.get("voice_use_gpu", False)))
         log.info("Piper voice loaded: %s (%.1f s)", name, time.perf_counter() - t)
-        self._piper[name] = voice
         return voice
 
     def _kokoro_engine(self):
@@ -367,14 +560,14 @@ class Voice:
                 text,
                 voice=self._kokoro_style(p["blend"]),
                 speed=max(0.5, min(2.0, pace / pitch)),
-                lang=self.cfg.get("kokoro_lang", "en-gb"),
+                lang=p.get("lang") or self.cfg.get("kokoro_lang", "en-gb"),
             )
             pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
             return pcm, int(rate)
 
         from piper import SynthesisConfig
 
-        voice = self._piper_voice(p["voice"])
+        voice = self._piper_voice(p["voice"], p.get("speak_as", ""), p.get("accent", ""))
         base = getattr(voice.config, "length_scale", 1.0) or 1.0
         speaker_id = None
         if p.get("speaker") is not None:

@@ -297,7 +297,15 @@ async def tts(body: TtsIn) -> Response:
     preset = body.preset or agent_voice(body.agent)
     try:
         async with IDLE.busy("speaking"), _voice_lock:
-            wav = await asyncio.to_thread(synthesize_wav, text, preset)
+            try:
+                wav = await asyncio.to_thread(synthesize_wav, text, preset)
+            except Exception:
+                if body.preset or not preset:
+                    raise
+                # An agent's voice failed (say its first download didn't
+                # finish): answer in Gipsy's voice rather than in silence.
+                log.exception("Voice %s failed for agent %s; using Gipsy's voice", preset, body.agent)
+                wav = await asyncio.to_thread(synthesize_wav, text, None)
     except voice_mod.VoiceUnavailable as e:
         raise HTTPException(409, str(e))
     except Exception as e:
