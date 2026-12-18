@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,6 +19,9 @@ class ChatLine {
 
   /// Tools the hub used for this reply, e.g. "Checking the news: gold".
   final List<String> tools = [];
+
+  /// Charts Striker sent with this reply (drawn by market_chart.dart).
+  final List<Map<String, dynamic>> charts = [];
 
   /// The Nexus agent that answered, e.g. "Striker Eureka" (null = older hub).
   String? agentName;
@@ -417,6 +421,9 @@ class GipsyBrain extends ChangeNotifier {
           case 'tool':
             reply.tools.add(ev.text);
             notifyListeners();
+          case 'chart':
+            if (ev.chart != null) reply.charts.add(ev.chart!);
+            notifyListeners();
           case 'start' || 'agent':
             // The hub names the agent at the very start of the stream, before
             // the model has loaded, so the helmet swap plays first.
@@ -584,6 +591,12 @@ class GipsyBrain extends ChangeNotifier {
           final line = ChatLine(l['role'] ?? 'assistant', l['text'] ?? '');
           line.agentKey = l['agentKey'];
           line.agentName = l['agentName'];
+          final charts = l['charts'];
+          if (charts != null && charts.isNotEmpty) {
+            try {
+              line.charts.addAll((jsonDecode(charts) as List).cast<Map<String, dynamic>>());
+            } catch (_) {}
+          }
           return line;
         }),
       );
@@ -618,7 +631,15 @@ class GipsyBrain extends ChangeNotifier {
         updated: DateTime.now(),
         projectId: currentProjectId,
         lines: [
-          for (final l in kept) {'role': l.role, 'text': l.text, 'agentKey': l.agentKey, 'agentName': l.agentName},
+          for (final l in kept)
+            {
+              'role': l.role,
+              'text': l.text,
+              'agentKey': l.agentKey,
+              'agentName': l.agentName,
+              // Saved as one JSON string, because saved lines are text-only.
+              if (l.charts.isNotEmpty) 'charts': jsonEncode(l.charts),
+            },
         ],
       ),
     );

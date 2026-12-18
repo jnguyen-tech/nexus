@@ -17,6 +17,8 @@ Tools here (none need an API key):
   get_economic    US economic series from FRED (mortgage rate, home prices,
                   CPI, unemployment, Fed funds rate)
   get_weather     current weather + the next few days (Open-Meteo)
+
+Chart tools (get_chart, compare_chart) live in charts.py.
 """
 
 from __future__ import annotations

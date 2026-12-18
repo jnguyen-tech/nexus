@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'agent_look.dart';
 import 'brain.dart';
+import 'market_chart.dart';
 import 'projects_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -1144,6 +1145,7 @@ class _Message extends StatelessWidget {
                 style: const TextStyle(color: NexusUi.muted, fontSize: 12.5, fontStyle: FontStyle.italic),
               ),
             ),
+          for (final c in line.charts) MarketChart(data: c),
           if (line.text.isEmpty)
             const Row(
               mainAxisSize: MainAxisSize.min,

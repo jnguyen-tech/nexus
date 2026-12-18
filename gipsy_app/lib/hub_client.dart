@@ -9,14 +9,17 @@ import 'settings.dart';
 
 /// One event from the hub's /api/chat stream.
 class ChatEvent {
-  ChatEvent(this.type, this.text, {this.model, this.agent, this.agentName});
-  final String type; // start | agent | thinking | token | tool | done | error
+  ChatEvent(this.type, this.text, {this.model, this.agent, this.agentName, this.chart});
+  final String type; // start | agent | thinking | token | tool | chart | done | error
   final String text;
   final String? model;
 
   /// Which Nexus agent is answering, e.g. "striker" / "Striker Eureka".
   final String? agent;
   final String? agentName;
+
+  /// For "chart" events: candles, EMA lines and stats to draw (see market_chart.dart).
+  final Map<String, dynamic>? chart;
 }
 
 class HubInfo {
@@ -120,6 +123,7 @@ class HubClient {
         model: j['model'] as String?,
         agent: j['agent'] as String?,
         agentName: (j['name'] ?? j['agent_name']) as String?,
+        chart: j['chart'] as Map<String, dynamic>?,
       );
     }
   }
