@@ -105,11 +105,21 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(color: GipsyColors.steel, fontSize: 12),
             ),
             const _Header('Voice'),
-            SwitchListTile(
-              title: const Text('Speak replies out loud'),
-              subtitle: const Text('Tap ▶ to hear a voice, tap a row to choose it'),
-              value: s.voiceReplies,
-              onChanged: (v) => setState(() => s.voiceReplies = v),
+            const ListTile(
+              title: Text('Speak replies out loud'),
+              subtitle: Text('"When I talk" = spoken questions get a spoken answer, typed ones stay quiet'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'voice', label: Text('When I talk'), icon: Icon(Icons.mic_none)),
+                  ButtonSegment(value: 'always', label: Text('Always'), icon: Icon(Icons.volume_up_outlined)),
+                  ButtonSegment(value: 'off', label: Text('Off'), icon: Icon(Icons.volume_off_outlined)),
+                ],
+                selected: {s.speakReplies},
+                onSelectionChanged: (v) => setState(() => s.speakReplies = v.first),
+              ),
             ),
             _VoicePicker(brain: widget.brain),
             SwitchListTile(

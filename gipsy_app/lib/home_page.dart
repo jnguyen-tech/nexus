@@ -96,8 +96,7 @@ class _HomePageState extends State<HomePage> {
     await brain.settingsChanged();
   }
 
-  void _openWeek() =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeekPage(hub: brain.hub)));
+  void _openWeek() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => WeekPage(hub: brain.hub)));
 
   String get _modeLabel {
     final who = brain.activeAgent == 'gipsy' ? '' : '${AgentLook.of(brain.activeAgent).name} · ';
@@ -148,7 +147,9 @@ class _HomePageState extends State<HomePage> {
               SizedBox(width: 272, child: sidebar),
               const VerticalDivider(width: 1, thickness: 1, color: NexusUi.line),
             ],
-            Expanded(child: _main(showMenuButton: !wide || !_sidebarOpen, wide: wide)),
+            Expanded(
+              child: _main(showMenuButton: !wide || !_sidebarOpen, wide: wide),
+            ),
           ],
         ),
       ),
@@ -161,12 +162,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _main({required bool showMenuButton, required bool wide}) {
     final chatting = brain.lines.isNotEmpty;
-    final composer = _Composer(
-      brain: brain,
-      input: _input,
-      focus: _inputFocus,
-      onSend: _send,
-    );
+    final composer = _Composer(brain: brain, input: _input, focus: _inputFocus, onSend: _send);
     return Column(
       children: [
         _TopBar(
@@ -188,7 +184,9 @@ class _HomePageState extends State<HomePage> {
                         agent: brain.activeAgent,
                       ),
                       const SizedBox(width: 8),
-                      Flexible(child: _StatusText(brain: brain, label: _modeLabel)),
+                      Flexible(
+                        child: _StatusText(brain: brain, label: _modeLabel),
+                      ),
                     ],
                   ),
                 )
@@ -399,7 +397,10 @@ class _SidebarState extends State<_Sidebar> {
           _NavItem(icon: Icons.tune, label: 'Settings', onTap: widget.onSettings),
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 20, 20, 6),
-            child: Text('Chats', style: TextStyle(color: NexusUi.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+            child: Text(
+              'Chats',
+              style: TextStyle(color: NexusUi.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
           ),
           Expanded(
             child: chats.isEmpty
@@ -435,7 +436,11 @@ class _SidebarState extends State<_Sidebar> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       child: Row(
                         children: [
-                          Icon(Icons.circle, size: 8, color: online ? const Color(0xFF5EE6A0) : const Color(0xFFFF5D5D)),
+                          Icon(
+                            Icons.circle,
+                            size: 8,
+                            color: online ? const Color(0xFF5EE6A0) : const Color(0xFFFF5D5D),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -483,7 +488,10 @@ class _NewChatButton extends StatelessWidget {
           children: [
             Icon(Icons.add_circle, color: GipsyColors.amber, size: 20),
             SizedBox(width: 10),
-            Text('New chat', style: TextStyle(color: NexusUi.text, fontSize: 14, fontWeight: FontWeight.w500)),
+            Text(
+              'New chat',
+              style: TextStyle(color: NexusUi.text, fontSize: 14, fontWeight: FontWeight.w500),
+            ),
           ],
         ),
       ),
@@ -519,6 +527,7 @@ class _NavItem extends StatelessWidget {
 }
 
 /// One past chat. The "..." menu appears on hover (or on the open chat).
+/// On a phone or tablet (no mouse to hover), press and hold a chat instead.
 class _ChatTile extends StatefulWidget {
   const _ChatTile({required this.title, required this.selected, required this.onTap, required this.onDelete});
   final String title;
@@ -533,8 +542,29 @@ class _ChatTile extends StatefulWidget {
 class _ChatTileState extends State<_ChatTile> {
   bool _hover = false;
 
+  /// Asks "Delete this chat?" first, because a deleted chat can't come back.
+  Future<void> _confirmDelete() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: NexusUi.field,
+        title: const Text('Delete chat?'),
+        content: Text('"${widget.title}" will be removed from this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Color(0xFFFF7A6B))),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) widget.onDelete();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final showMenuButton = _hover || widget.selected;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -545,6 +575,7 @@ class _ChatTileState extends State<_ChatTile> {
           borderRadius: BorderRadius.circular(10),
           hoverColor: NexusUi.hover,
           onTap: widget.onTap,
+          onLongPress: _confirmDelete,
           child: Padding(
             padding: const EdgeInsets.only(left: 12),
             child: SizedBox(
@@ -556,17 +587,25 @@ class _ChatTileState extends State<_ChatTile> {
                       widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: widget.selected ? NexusUi.text : const Color(0xFFC3C8D2),
-                        fontSize: 13.5,
-                      ),
+                      style: TextStyle(color: widget.selected ? NexusUi.text : const Color(0xFFC3C8D2), fontSize: 13.5),
                     ),
                   ),
-                  if (_hover || widget.selected)
-                    PopupMenuButton<String>(
+                  // Why Visibility and not "if (hover)": opening the menu moves
+                  // the mouse "off" the tile, which used to remove this button
+                  // from the screen. A removed PopupMenuButton ignores the item
+                  // you pick, so Delete did nothing. Visibility only hides the
+                  // button; it stays alive and still hears your choice.
+                  Visibility(
+                    visible: showMenuButton,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: PopupMenuButton<String>(
                       tooltip: 'Chat options',
                       icon: const Icon(Icons.more_horiz, size: 18, color: NexusUi.muted),
-                      onSelected: (_) => widget.onDelete(),
+                      onSelected: (choice) {
+                        if (choice == 'delete') _confirmDelete();
+                      },
                       itemBuilder: (_) => const [
                         PopupMenuItem(
                           value: 'delete',
@@ -579,9 +618,8 @@ class _ChatTileState extends State<_ChatTile> {
                           ),
                         ),
                       ],
-                    )
-                  else
-                    const SizedBox(width: 8),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -662,7 +700,9 @@ class _Welcome extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    pinned ? '${look.name} will answer · ${look.role}' : 'Nexus picks the right agent for each question',
+                    pinned
+                        ? '${look.name} will answer · ${look.role}'
+                        : 'Nexus picks the right agent for each question',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: pinned ? look.accent : NexusUi.muted, fontSize: 13.5),
                   ),
@@ -684,11 +724,7 @@ class _Welcome extends StatelessWidget {
                     label: 'What school work is due soon?',
                     onTap: () => onSuggestion('What school work is due soon?'),
                   ),
-                  _Suggestion(
-                    icon: Icons.alarm,
-                    label: 'Remind me to...',
-                    onTap: () => onPrefill('Remind me to '),
-                  ),
+                  _Suggestion(icon: Icons.alarm, label: 'Remind me to...', onTap: () => onPrefill('Remind me to ')),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -810,7 +846,10 @@ class _Chip extends StatelessWidget {
       children: [
         leading,
         const SizedBox(width: 7),
-        Text(label, style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w600),
+        ),
         const Icon(Icons.keyboard_arrow_down, size: 18, color: NexusUi.muted),
       ],
     ),
@@ -907,7 +946,10 @@ class _AgentRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(name, style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 14)),
+              Text(
+                name,
+                style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 14),
+              ),
               const SizedBox(height: 2),
               Text(role, style: const TextStyle(color: NexusUi.muted, fontSize: 12)),
             ],
@@ -1030,7 +1072,9 @@ class _Message extends StatelessWidget {
                 children: [
                   const Icon(Icons.travel_explore, size: 14, color: GipsyColors.amber),
                   const SizedBox(width: 6),
-                  Flexible(child: Text(t, style: const TextStyle(color: GipsyColors.amber, fontSize: 12.5))),
+                  Flexible(
+                    child: Text(t, style: const TextStyle(color: GipsyColors.amber, fontSize: 12.5)),
+                  ),
                 ],
               ),
             ),
@@ -1077,7 +1121,10 @@ class AgentBadge extends StatelessWidget {
         children: [
           if (known) HelmetIcon(agent: agentKey!, size: 22) else Icon(Icons.smart_toy, size: 16, color: c),
           const SizedBox(width: 8),
-          Text(name, style: TextStyle(color: c, fontSize: 13, fontWeight: FontWeight.w700)),
+          Text(
+            name,
+            style: TextStyle(color: c, fontSize: 13, fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );
