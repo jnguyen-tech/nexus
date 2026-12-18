@@ -852,6 +852,10 @@ class _Composer extends StatelessWidget {
             maxLines: 6,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => onSend(),
+            // First keystroke: start loading the model while John types.
+            onChanged: (t) {
+              if (t.isNotEmpty) brain.warmUp('typing');
+            },
             style: const TextStyle(fontSize: 15, color: NexusUi.text),
             decoration: InputDecoration(
               hintText: pinned ? 'Message ${AgentLook.of(brain.settings.agent).name}' : 'Ask Nexus anything',

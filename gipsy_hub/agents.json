@@ -23,9 +23,9 @@
     },
     "keep": ["nomic-embed-text"],
     "return_home": true,
-    "_idle": "Unload every model when Nexus isn't being used, so games get the graphics card back. idle_minutes = how long after the last chat, voice or scheduled task before everything is unloaded. Say 'game mode on' to unload now and keep it empty between answers. See docs/AGENTS.md.",
+    "_idle": "Unload every model when Nexus isn't being used, so games get the graphics card back. idle_minutes = how long after the last chat, voice, app wake-up or scheduled task before everything is unloaded (10 = the model stays ready for a while between questions; lower it if games need the memory sooner). Say 'game mode on' to unload now and keep it empty between answers. See docs/AGENTS.md.",
     "unload_when_idle": true,
-    "idle_minutes": 2,
+    "idle_minutes": 10,
     "idle_check_seconds": 10
   },
 
