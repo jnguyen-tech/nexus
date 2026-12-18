@@ -135,6 +135,17 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(self.who("hello", forced="crimson"), "crimson")
         self.assertEqual(self.who("hello", forced="auto"), "gipsy")
 
+    def test_picking_gipsy_in_the_menu_still_drifts(self):
+        # Gipsy is the front door: choosing her in the app's agent menu must
+        # not switch the router off (every reply came from Gipsy, 2026-12-17).
+        for pick in ("gipsy", "Gipsy Danger", "Auto", "auto", None):
+            self.assertEqual(self.who("What's the 50-day EMA on gold doing?", forced=pick), "striker", pick)
+            self.assertEqual(self.who("Remember that my calc exam is next Friday.", forced=pick), "cherno", pick)
+            self.assertEqual(self.who("What's on this week?", forced=pick), "crimson", pick)
+        self.assertEqual(run(self.nx.route("What's gold at?", forced="gipsy")).how, "keywords")
+        # Pinning a specialist still skips the router.
+        self.assertEqual(self.who("What's on this week?", forced="striker"), "striker")
+
     def test_disabled_agent_is_never_picked(self):
         self.assertEqual(self.who("Coyote, status report please"), "gipsy")
         self.assertNotIn("coyote", [a.key for a in self.nx.active()])

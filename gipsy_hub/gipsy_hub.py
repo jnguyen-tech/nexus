@@ -601,7 +601,8 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
     info = {"agent": agent.key, "agent_name": agent.name} if agent else {}
     yield ev("start", model=model, think=think, **info)
     if agent and route:
-        log.info("Router: %s (%s%s) -> %s", agent.name, route.how, f": {route.detail}" if route.detail else "", model)
+        log.info("Router: %s (%s%s) -> %s [app asked for: %s]", agent.name, route.how,
+                 f": {route.detail}" if route.detail else "", model, body.agent or "nothing")
         AGENTS.remember_route(agent)
         handoff = AGENTS.handoff_line(agent, previous)
         yield ev("agent", agent=agent.key, name=agent.name, short=agent.short, how=route.how, text=handoff)
