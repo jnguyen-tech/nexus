@@ -43,6 +43,7 @@ from pydantic import BaseModel
 
 from knowledge import KnowledgePack
 import agents as agents_mod
+import idle as idle_mod
 import memory as memory_mod
 import markets
 import briefing
@@ -203,6 +204,9 @@ KNOWLEDGE = KnowledgePack(HERE / "knowledge", CFG["ollama_url"], CFG.get("embed_
 # Nexus agents. Your own copy in the data folder wins over the one in the repo.
 AGENTS_PATH = DATA_DIR / "agents.json" if (DATA_DIR / "agents.json").exists() else HERE / "agents.json"
 AGENTS = agents_mod.Nexus(AGENTS_PATH, CFG)
+# Unloads every model when Nexus isn't in use, and runs game mode (idle.py).
+IDLE = idle_mod.IdleWatch(AGENTS)
+AGENTS.idle = IDLE
 MEMORY = memory_mod.Memory(DATA_DIR / "memory", CFG)
 memory_mod.install_tools(MEMORY, _tools_module)
 
@@ -221,6 +225,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # (after). Replaces the old @app.on_event("startup"), which FastAPI
     # deprecated.
     await warm_up()
+    IDLE.start()  # the watcher that unloads models when nobody's using Nexus
     yield
 
 
@@ -290,7 +295,7 @@ async def tts(body: TtsIn) -> Response:
         raise HTTPException(400, f"No voice called {body.preset}")
     preset = body.preset or agent_voice(body.agent)
     try:
-        async with _voice_lock:
+        async with IDLE.busy("speaking"), _voice_lock:
             wav = await asyncio.to_thread(synthesize_wav, text, preset)
     except voice_mod.VoiceUnavailable as e:
         raise HTTPException(409, str(e))
@@ -422,7 +427,7 @@ async def stt(audio: UploadFile = File(...)) -> dict[str, str]:
         tmp = f.name
     try:
         t = time.perf_counter()
-        async with _stt_lock:
+        async with IDLE.busy("hearing"), _stt_lock:
             text = await asyncio.to_thread(transcribe_file, tmp)
     except Exception as e:
         # Print the full error in the hub window AND tell the app why.
@@ -511,6 +516,40 @@ async def choose_agent(body: ChatIn, history: list[dict[str, Any]]) -> Optional[
 
 
 async def stream_ollama(body: ChatIn) -> AsyncIterator[bytes]:
+    """A chat, marked as "in use" from the first word to the last so the idle
+    watcher never unloads a model mid-answer. "Game mode on/off" is handled
+    here without loading any model at all."""
+    async with IDLE.busy("chat"):
+        users = [m.content for m in body.messages if m.role == "user"]
+        game = idle_mod.game_command(users[-1]) if users else None
+        if game is not None:
+            async for chunk in game_mode_reply(game):
+                yield chunk
+            return
+        async for chunk in answer(body):
+            yield chunk
+
+
+async def game_mode_reply(on: bool) -> AsyncIterator[bytes]:
+    """Gipsy's answer to "game mode on/off". No model needed, so it's instant."""
+    def ev(kind: str, **kw: Any) -> bytes:
+        return (json.dumps({"type": kind, **kw}) + "\n").encode()
+
+    info = {"agent": AGENTS.home.key, "agent_name": AGENTS.home.name} if AGENTS.enabled else {}
+    yield ev("start", model="none", think=False, **info)
+    gone = await IDLE.set_game_mode(on)
+    if on:
+        cleared = f" I've cleared {', '.join(gone)} out of the graphics card." if gone else " The graphics card is already clear."
+        text = ("Game mode on." + cleared + " I'll still answer if you call, then get straight out of the way. "
+                "Say game mode off when you're done.")
+        yield ev("tool", name="vram", text="Game mode: models unloaded" if gone else "Game mode: nothing loaded")
+    else:
+        text = "Game mode off. Back to normal, John."
+    yield ev("token", text=text)
+    yield ev("done", model="none", **info)
+
+
+async def answer(body: ChatIn) -> AsyncIterator[bytes]:
     """Re-emit Ollama's stream as simple NDJSON events for the apps:
     {"type":"start","model":...,"agent":...}
     {"type":"agent","agent":"striker","name":"Striker Eureka","text":"Drifting to Striker Eureka."}
@@ -554,7 +593,9 @@ async def stream_ollama(body: ChatIn) -> AsyncIterator[bytes]:
     else:
         think = model == CFG["deep_model"]
     ollama_url = AGENTS.url_for(agent) if agent else CFG["ollama_url"]
-    keep_alive = agent.keep_alive if agent else CFG["keep_alive"]
+    # How long Ollama keeps the model after this reply: short (idle.py), so
+    # the graphics card is free again soon after you stop talking.
+    keep_alive = AGENTS.keep_alive_for(agent) if agent else IDLE.cap(CFG["keep_alive"])
 
     info = {"agent": agent.key, "agent_name": agent.name} if agent else {}
     yield ev("start", model=model, think=think, **info)
@@ -874,6 +915,37 @@ async def calendars_delete(cal_id: str) -> dict[str, bool]:
     return {"deleted": await briefing.unlink_calendar(cal_id)}
 
 
+# ------------------------------------------------- idle unload / game mode --
+
+
+@app.get("/api/idle", dependencies=[Depends(check_key)])
+async def idle_status() -> dict[str, Any]:
+    """Is Nexus busy, how long has it been idle, what's in the graphics card."""
+    return {
+        **IDLE.describe(),
+        "loaded": [{"model": m.get("name"), "vram_gb": round((m.get("size_vram") or 0) / 1e9, 1)} for m in await AGENTS.loaded()],
+    }
+
+
+class GameModeIn(BaseModel):
+    on: bool
+
+
+@app.post("/api/game-mode", dependencies=[Depends(check_key)])
+async def game_mode(body: GameModeIn) -> dict[str, Any]:
+    """Same as saying "game mode on" / "game mode off"."""
+    gone = await IDLE.set_game_mode(body.on)
+    return {"game_mode": IDLE.game_mode, "unloaded": gone}
+
+
+@app.post("/api/unload", dependencies=[Depends(check_key)])
+async def unload_now() -> dict[str, Any]:
+    """Unload every model right now (game mode stays as it is)."""
+    if IDLE.is_busy:
+        raise HTTPException(409, "Nexus is busy: " + ", ".join(sorted(IDLE.busy_now.values())))
+    return {"unloaded": await IDLE.unload_all("asked to unload")}
+
+
 # ---------------------------------------------------------------- health ----
 
 
@@ -902,15 +974,18 @@ async def health() -> dict[str, Any]:
         "knowledge_sections": len(KNOWLEDGE.chunks),
         "knowledge_mode": "embeddings" if KNOWLEDGE.use_vectors else "keywords",
         "router": AGENTS.enabled,
+        "game_mode": IDLE.game_mode,
         "agents": [{"key": a.key, "name": a.name, "short": a.short} for a in AGENTS.active()] if AGENTS.enabled else [],
     }
 
 
 async def preload_model() -> None:
     """Ask Ollama to load Gipsy's model now (an empty request just loads it)."""
-    model, keep = CFG["daily_model"], CFG["keep_alive"]
+    if IDLE.game_mode:
+        return
+    model, keep = CFG["daily_model"], IDLE.cap(CFG["keep_alive"])
     if AGENTS.enabled:
-        model, keep = await AGENTS.pick_model(AGENTS.home), AGENTS.home.keep_alive
+        model, keep = await AGENTS.pick_model(AGENTS.home), AGENTS.keep_alive_for(AGENTS.home)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=5)) as client:
             t = time.perf_counter()
@@ -942,7 +1017,12 @@ async def warm_up() -> None:
     if CFG.get("preload_model", True):
         asyncio.create_task(preload_model())
     if CFG.get("knowledge_enabled", True):
-        asyncio.create_task(KNOWLEDGE.build_index())
+        async def _index() -> None:
+            async with IDLE.busy("task: knowledge index", background=True) as ok:
+                if ok:
+                    await KNOWLEDGE.build_index()
+
+        asyncio.create_task(_index())
 
 
 # --------------------------------------------------------- web version ----

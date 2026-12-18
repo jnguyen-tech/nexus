@@ -22,6 +22,7 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse, StreamingResponse  # noqa: E402
 
 import agents  # noqa: E402
+import idle  # noqa: E402
 import memory  # noqa: E402
 
 # ------------------------------------------------------------ fake Ollama --
@@ -216,6 +217,78 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(agents.seconds_of("30s"), 30)
         self.assertEqual(agents.seconds_of(90), 90)
         self.assertIsNone(agents.seconds_of("-1"))
+
+
+class IdleTests(unittest.TestCase):
+    """Idle unloading and game mode (idle.py)."""
+
+    def setUp(self):
+        self.nx = nexus()
+        self.watch = idle.IdleWatch(self.nx)
+        self.nx.idle = self.watch
+        STATE["loaded"] = [{"name": "qwen3:8b", "size_vram": 6.8e9}, {"name": "nomic-embed-text:latest", "size_vram": 0.6e9}]
+        CALLS.clear()
+
+    def test_keep_alive_is_capped_to_idle_window(self):
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["gipsy"]), "120s")  # 30m -> 2 min
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["striker"]), "120s")  # 4m -> 2 min
+        self.nx.vram["idle_minutes"] = 5
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["striker"]), "4m")  # already shorter
+        self.nx.vram["unload_when_idle"] = False
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["gipsy"]), "30m")
+
+    def test_nothing_unloads_while_busy_or_too_soon(self):
+        async def go():
+            async with self.watch.busy("chat"):
+                self.watch.last_active = 0  # long ago, but a chat is running
+                self.assertEqual(await self.watch.check(), [])
+            return await self.watch.check()  # just finished: idle clock restarted
+
+        self.assertEqual(run(go()), [])
+        self.assertEqual(len(STATE["loaded"]), 2)
+
+    def test_unloads_everything_after_idle_window(self):
+        self.watch.last_active = time.time() - 121
+        gone = run(self.watch.check())
+        self.assertEqual(sorted(gone), ["nomic-embed-text", "qwen3:8b"])
+        self.assertEqual(STATE["loaded"], [])
+
+    def test_switch_off(self):
+        self.nx.vram["unload_when_idle"] = False
+        self.watch.last_active = 0
+        self.assertEqual(run(self.watch.check()), [])
+
+    def test_game_mode(self):
+        gone = run(self.watch.set_game_mode(True))
+        self.assertEqual(len(gone), 2)
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["gipsy"]), 0)
+        self.assertFalse(self.watch.background_allowed())
+
+        async def task():
+            async with self.watch.busy("task: briefing", background=True) as ok:
+                return ok
+
+        self.assertFalse(run(task()))
+        # In game mode the watcher unloads as soon as nothing is busy.
+        STATE["loaded"] = [{"name": "qwen3:8b"}]
+        self.assertEqual(run(self.watch.check()), ["qwen3:8b"])
+        run(self.watch.set_game_mode(False))
+        self.assertTrue(run(task()))
+
+    def test_game_commands(self):
+        for text in ["game mode on", "Hey Gipsy, game mode on", "I'm gaming", "turn on game mode please"]:
+            self.assertIs(idle.game_command(text), True, text)
+        for text in ["game mode off", "Gipsy, I'm done gaming", "turn off game mode"]:
+            self.assertIs(idle.game_command(text), False, text)
+        for text in ["What's gold at?", "tell me what games came out this week and whether game mode on windows helps fps"]:
+            self.assertIsNone(idle.game_command(text), text)
+
+    def test_no_reload_of_home_model_when_idle_unloading(self):
+        async def go():
+            self.nx.after_reply(self.nx.agents["striker"], "qwen3:14b")
+            return self.nx._home_task
+
+        self.assertIsNone(run(go()))
 
 
 class MemoryTests(unittest.TestCase):

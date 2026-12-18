@@ -82,11 +82,66 @@ the `keep` list and stays. The app shows "Swapping models: qwen3:8b out,
 qwen3:14b in" while that happens.
 
 Striker's 14b has a short `keep_alive` (4 minutes). After it's been idle that
-long Ollama drops it, and the hub loads Gipsy's 8b again, so your next
-everyday question is fast.
+long Ollama drops it. (Before idle unloading, the hub then loaded Gipsy's 8b
+again. With idle unloading on, it doesn't, because nothing should sit in the
+graphics card while you're not using Nexus. See section 4b.)
 
 *Why:* without this, Ollama would sometimes run part of a model on the CPU
 when the graphics card is full, which is many times slower.
+
+### 4b. Idle unloading and game mode (`idle.py`)
+
+You game on the same PC. A loaded qwen3:8b keeps about 7 of your 12 GB of
+video memory even when nobody is talking to it, and games like The Finals or
+GTA 5 stutter when they can't get that memory. So now **nothing stays in the
+graphics card unless Nexus is actually being used.**
+
+"Being used" means one of these is happening right now: a chat answer is
+being written, the hub is hearing you (speech-to-text), Gipsy is speaking
+(text-to-speech), or a scheduled task is running. Three things make it work:
+
+1. **Short keep_alive.** Every request to Ollama now says "keep this model
+   for at most 2 minutes after I'm done" (`vram.idle_minutes`). Agents with a
+   longer keep_alive (Gipsy's 30m) are cut down to that. *Why:* even if the
+   hub crashed, Ollama would still free the graphics card by itself.
+2. **Activity tracker.** Chat, hearing, speaking and tasks wrap their work in
+   `async with IDLE.busy("chat"):`. *Why:* the hub must never unload a model
+   in the middle of an answer, and it needs to know when you last used it.
+3. **Watcher.** Every 10 seconds a small loop checks: is anything busy? Has
+   it been 2 minutes since the last thing finished? If so it asks Ollama
+   what's loaded (`/api/ps`) and unloads all of it, embedding model too.
+   *Why:* the embedding model and anything else loaded by the knowledge pack
+   or memory has Ollama's default 5 minute keep_alive; this catches those.
+
+The cost: after 2 quiet minutes, your next question waits a few seconds
+while the model loads from the SSD again. Raise `idle_minutes` if that
+bothers you more than the memory does.
+
+**Game mode.** Say "Hey Gipsy, game mode on" (or "I'm gaming") before you
+start a match. Gipsy answers instantly without loading any model, unloads
+everything, and from then on:
+
+* every answer uses `keep_alive: 0`, so the model leaves the graphics card
+  the moment the answer is finished (you can still ask quick questions),
+* the hub doesn't preload or reload models on its own,
+* scheduled tasks are told to skip the model until game mode is off.
+
+Say "game mode off" (or "I'm done gaming") afterwards. Game mode resets to
+off when the hub restarts.
+
+**Scheduled tasks** (Crimson's reminders when they arrive, a morning
+briefing) use the same tracker, marked as background work:
+
+```python
+async with IDLE.busy("task: morning briefing", background=True) as ok:
+    if ok:  # False in game mode
+        ...ask the model...
+```
+
+The model loads for the task, and the watcher unloads it 2 minutes later.
+
+Settings, under `vram` in `agents.json`: `unload_when_idle` (true/false),
+`idle_minutes` (2), `idle_check_seconds` (10).
 
 ### 5. Cherno Alpha's memory (`memory.py`)
 
@@ -190,8 +245,13 @@ To see every helmet and the drift on your PC without the hub:
 | "Hey Gipsy, ask Striker what a golden cross is" | Naming an agent always wins |
 | "Hey Gipsy, back to Gipsy. Tell me a joke" | Gipsy again |
 
-4. Wait about 5 minutes after a Striker question, then run `ollama ps` in a
-   terminal: qwen3:14b should be gone and qwen3:8b back.
+4. Wait about 2 minutes after any question, then run `ollama ps` in a
+   terminal: it should list nothing. The hub window prints
+   `VRAM: unloaded qwen3:8b, nomic-embed-text (idle for 2.0 min)`.
+5. Say "Hey Gipsy, game mode on". Gipsy should answer straight away and
+   `ollama ps` should be empty. Ask "what's the weather?", wait for the
+   answer, and `ollama ps` should be empty again within about 10 seconds.
+   Then say "game mode off".
 
 ## Look inside (handy for learning)
 
@@ -203,6 +263,12 @@ Open these in a browser on the PC:
   who it would pick and why, without chatting.
 * `http://127.0.0.1:8765/api/memory` : Cherno's notes and how many chats it
   has saved.
+* `http://127.0.0.1:8765/api/idle` : is Nexus busy, how long it's been idle,
+  whether game mode is on, and what's in the graphics card.
+
+Two buttons-without-buttons, for scripts or a Stream Deck: `POST /api/game-mode`
+with `{"on": true}` or `{"on": false}`, and `POST /api/unload` to empty the
+graphics card right now.
 
 ## Changing things
 

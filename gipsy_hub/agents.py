@@ -120,6 +120,9 @@ class Nexus:
         self._installed: list[str] = []
         self._installed_at = 0.0
         self._home_task: Optional[asyncio.Task] = None
+        # idle.IdleWatch, set by the hub: caps keep_alive and unloads models
+        # when Nexus isn't in use (so games get the graphics card back).
+        self.idle: Any = None
         self.load()
 
     @property
@@ -137,7 +140,8 @@ class Nexus:
         self.raw = raw
         self.router = {"enabled": True, "home": "gipsy", "use_model": True, "handoff_line": "Drifting to {name}.",
                        "handoff_back_line": "", "handoff_in_reply": True, "sticky_minutes": 5, **raw.get("router", {})}
-        self.vram = {"manage": True, "budget_gb": 11.0, "sizes_gb": {}, "keep": [], "return_home": True, **raw.get("vram", {})}
+        self.vram = {"manage": True, "budget_gb": 11.0, "sizes_gb": {}, "keep": [], "return_home": True,
+                     "unload_when_idle": True, "idle_minutes": 2, "idle_check_seconds": 10, **raw.get("vram", {})}
         self.common_prompt = raw.get("common_prompt", "")
         self.agents: dict[str, Agent] = {}
         for key, a in (raw.get("agents") or {}).items():
@@ -281,7 +285,7 @@ class Nexus:
             "options": {"temperature": 0, "num_predict": 24},
         }
         if model == home_model:
-            payload["keep_alive"] = self.home.keep_alive
+            payload["keep_alive"] = self.keep_alive_for(self.home)
         t = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=3)) as c:
@@ -386,13 +390,24 @@ class Nexus:
             used.pop(name)
         return gone
 
+    def keep_alive_for(self, agent: Agent) -> Any:
+        """The agent's keep_alive, shortened by the idle watcher (0 in game mode)."""
+        return self.idle.cap(agent.keep_alive) if self.idle else agent.keep_alive
+
+    def cancel_return_home(self) -> None:
+        if self._home_task and not self._home_task.done():
+            self._home_task.cancel()
+
     def after_reply(self, agent: Agent, model: str) -> None:
         """A specialist on a different model just answered. When its keep_alive
         runs out Ollama unloads it; then load Gipsy's model again, so the next
         everyday question doesn't wait for it."""
-        if self._home_task and not self._home_task.done():
-            self._home_task.cancel()
+        self.cancel_return_home()
         if not self.vram.get("return_home", True) or agent.ollama_url:
+            return
+        if self.idle and self.idle.enabled:
+            # Reloading Gipsy's model when nobody is talking is exactly what
+            # idle unloading is there to stop, so skip it.
             return
         wait = seconds_of(agent.keep_alive)
         if wait is None:
@@ -438,7 +453,7 @@ class Nexus:
     def describe(self) -> dict[str, Any]:
         return {
             "router": {k: self.router.get(k) for k in ("enabled", "home", "use_model", "handoff_line", "sticky_minutes")},
-            "vram": {k: self.vram.get(k) for k in ("manage", "budget_gb", "return_home")},
+            "vram": {k: self.vram.get(k) for k in ("manage", "budget_gb", "return_home", "unload_when_idle", "idle_minutes")},
             "last_agent": self.last_agent,
             "agents": [a.public() for a in self.agents.values()],
         }
