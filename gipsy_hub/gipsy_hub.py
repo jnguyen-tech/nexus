@@ -63,6 +63,7 @@ HERE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("GIPSY_DATA_DIR") or HERE)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 IN_DOCKER = os.environ.get("GIPSY_IN_DOCKER") == "1"
+IS_WINDOWS = os.name == "nt"
 log = logging.getLogger("gipsy")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
 
@@ -1079,13 +1080,57 @@ else:
         return Response(html, media_type="text/html")
 
 
+def hub_already_running(port: int) -> bool:
+    """True if something already answers on this PC's hub port.
+
+    Auto-start can fire more than once (Windows login AND the app opening),
+    so a second copy checks first and quietly steps aside instead of
+    crashing with "address already in use".
+    """
+    import socket
+
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def remember_hub_folder() -> None:
+    """Writes this folder's path to %LOCALAPPDATA%\\Nexus\\hub-folder.txt.
+
+    The Windows app reads it to find start_hub_hidden.vbs, so it can wake the
+    hub up by itself, wherever the hub folder lives.
+    """
+    base = os.environ.get("LOCALAPPDATA")
+    if not IS_WINDOWS or IN_DOCKER or not base:
+        return
+    try:
+        folder = Path(base) / "Nexus"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "hub-folder.txt").write_text(str(HERE), encoding="utf-8")
+    except OSError as e:
+        log.warning("Couldn't save the hub folder for the app: %s", e)
+
+
 if __name__ == "__main__":
     import socket
     import sys
 
     if sys.stdout is None:  # started hidden with pythonw: log to a file
-        sys.stdout = sys.stderr = open(DATA_DIR / "hub.log", "a", encoding="utf-8", buffering=1)
+        log_path = DATA_DIR / "hub.log"
+        try:  # start fresh once the log passes 5 MB, so it never fills the disk
+            if log_path.stat().st_size > 5_000_000:
+                log_path.replace(DATA_DIR / "hub.old.log")
+        except OSError:
+            pass
+        sys.stdout = sys.stderr = open(log_path, "a", encoding="utf-8", buffering=1)
         logging.getLogger().handlers[0].setStream(sys.stderr)
+
+    if hub_already_running(int(CFG["port"])):
+        print(f"Nexus hub is already running on port {CFG['port']}. Not starting a second copy.")
+        sys.exit(0)
+    remember_hub_folder()
 
     import uvicorn
 

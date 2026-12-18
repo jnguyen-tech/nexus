@@ -117,6 +117,13 @@ class GipsyBrain extends ChangeNotifier {
     }
     try {
       hubInfo = await hub.connect();
+      if (hubInfo == null && await _startHubHere()) {
+        // The Windows app just woke the hub up. Give it up to a minute to load.
+        for (var i = 0; i < 30 && hubInfo == null && !_disposed; i++) {
+          await Future.delayed(const Duration(seconds: 2));
+          hubInfo = await hub.connect();
+        }
+      }
       if (hubInfo == null) {
         status = "Can't reach your PC";
       } else if (!hubInfo!.ollamaUp) {
@@ -133,6 +140,24 @@ class GipsyBrain extends ChangeNotifier {
       hubInfo = null;
     }
     notifyListeners();
+  }
+
+  DateTime? _lastHubStart;
+
+  /// On the PC with the hub installed, starts the hub (hidden) when the app
+  /// can't reach it, so John never has to run start_hub.bat by hand. Only
+  /// tries once every 2 minutes, so a broken hub doesn't get started over
+  /// and over. Returns true if it started one.
+  Future<bool> _startHubHere() async {
+    final last = _lastHubStart;
+    if (last != null && DateTime.now().difference(last) < const Duration(minutes: 2)) return false;
+    _lastHubStart = DateTime.now();
+    final started = await startLocalHub();
+    if (started) {
+      status = 'Starting the hub on this PC...';
+      notifyListeners();
+    }
+    return started;
   }
 
   String get modelLabel {

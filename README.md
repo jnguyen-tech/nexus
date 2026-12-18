@@ -158,7 +158,7 @@ The step-by-step guide for first-time Docker users (installing Docker Desktop, P
    On your Wi-Fi:   http://192.168.x.x:8765   <- put this in the app as "Home Wi-Fi"
    ```
 6. **Tailscale** (for use away from home): install Tailscale on the PC and the iPhone and sign in with the same account. In the Tailscale tray icon, copy the PC's `100.x.y.z` address. In the app, enter it as `http://100.x.y.z:8765`.
-7. **Optional:** to start the hub automatically at login, press Win+R, type `shell:startup`, and put a shortcut to `start_hub_hidden.vbs` in that folder. Its log goes to `hub.log`.
+7. **Recommended:** double-click **`autostart_on.bat`** so the hub starts hidden every time you log in, and you never run `start_hub.bat` by hand again. The Windows app also starts the hub by itself if it can't reach it. Its messages go to `hub.log`; `stop_hub.bat` stops it. Details: **[docs/AUTO-START.md](docs/AUTO-START.md)**.
 
 **Kaiju alert song:** the song isn't included in the code, because the repo is public. Put an audio file you own on the PC, for example `D:\\Music\\battle-song.mp3`, and set it in `config.json`:
 ```json
