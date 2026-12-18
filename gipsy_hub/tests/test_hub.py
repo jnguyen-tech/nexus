@@ -199,7 +199,7 @@ class ChatLoopTests(unittest.TestCase):
     def test_replies_use_short_keep_alive(self):
         body = gipsy_hub.ChatIn(messages=[{"role": "user", "content": "Tell me a joke about robots, please."}])
         run(collect(body))
-        self.assertEqual(SEEN[-1]["keep_alive"], "120s")  # Gipsy's 30m, capped by idle.py
+        self.assertEqual(SEEN[-1]["keep_alive"], "600s")  # Gipsy's 30m, capped to 10 min by idle.py
         self.assertFalse(gipsy_hub.IDLE.is_busy)  # the chat is over
 
     def test_game_mode_voice_command(self):

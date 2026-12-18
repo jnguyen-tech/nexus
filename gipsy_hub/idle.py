@@ -10,7 +10,7 @@ How it works, in three layers:
 
   1. Short keep_alive on every request. keep_alive tells Ollama how long to
      keep a model in the graphics card after a request finishes. Every chat
-     now sends at most `idle_minutes` (2 minutes by default), so even if the
+     now sends at most `idle_minutes` (10 minutes by default), so even if the
      hub crashed, Ollama would still unload the model by itself.
 
   2. An activity tracker. A chat, hearing (speech-to-text), speaking
@@ -89,7 +89,7 @@ class IdleWatch:
         v = self.nexus.vram
         return {
             "unload_when_idle": bool(v.get("unload_when_idle", True)),
-            "idle_minutes": float(v.get("idle_minutes", 2)),
+            "idle_minutes": float(v.get("idle_minutes", 10)),
             "check_seconds": float(v.get("idle_check_seconds", 10)),
         }
 

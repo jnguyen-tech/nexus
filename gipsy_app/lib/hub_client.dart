@@ -204,6 +204,25 @@ class HubClient {
     return {for (final a in list.cast<Map<String, dynamic>>()) a['key'] as String: a['enabled'] != false};
   }
 
+  /// Tells the hub "John is about to use me", so it loads the model into the
+  /// graphics card now instead of after the question arrives. Returns the
+  /// hub's status (ready, loading, game_mode, ollama_down), or null if the
+  /// hub is too old to know /api/warm or can't be reached. Never throws.
+  Future<String?> warm({String agent = 'auto', String reason = ''}) async {
+    try {
+      final base = await _base();
+      final r = await _http
+          .post(Uri.parse('$base/api/warm'),
+              headers: {..._headers, 'Content-Type': 'application/json'},
+              body: jsonEncode({'agent': agent, 'reason': reason}))
+          .timeout(const Duration(seconds: 5));
+      if (r.statusCode != 200) return null;
+      return (jsonDecode(r.body) as Map<String, dynamic>)['status'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Kaiju alert settings: {line, has_song, song_ext, rate}.
   Future<Map<String, dynamic>> kaijuInfo() async {
     final base = await _base();
