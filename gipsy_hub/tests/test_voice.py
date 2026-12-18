@@ -109,22 +109,19 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(voice.apply_accent(["a"], "nope"), ["a"])
 
     def test_russian_accent_only_uses_russian_sounds(self):
-        """Every sound left after the swap is one a Russian voice was trained on."""
-        try:
-            from piper_tts.phonemize_espeak import EspeakPhonemizer
-            from piper_tts.voice import ESPEAK_DATA_DIR
-        except Exception:
-            self.skipTest("piper-tts with espeak-ng not installed")
-        e = EspeakPhonemizer(ESPEAK_DATA_DIR)
-        ru = e.phonemize("ru", "Чёрная Альфа на связи. Мы держим линию вместе. Щука, жить, хорошо, это, яблоко, юла, хлеб, цирк, чай, вечер, здравствуйте, гигантский?")
-        known = {c for s in ru for c in s} | {"?", "!"}
-        en = e.phonemize(
-            "en-us",
-            "Cherno Alpha online. The thing is, we hold the line together. Three weather reports, what's that? "
-            "Better, thank you, John. Running, jumping, singing. Hey, how are you? Your history essay is due Thursday.",
-        )
-        left = {c for s in en for c in voice.apply_accent(s, "russian")} - known
+        """Every sound left after the swap is one a Russian voice was trained on.
+
+        The two sets were made with piper-tts's espeak-ng: every sound in a
+        long Russian sentence, and every sound in a long English one
+        (en-us). They are written out so the suite never loads espeak-ng
+        (the one CI run that did ended in a segfault after all tests passed)."""
+        russian = set(" ,.?!abdefijkmnoprstuvxyzɑɕəɛɡɪɭɵʃʌʑʒʲˈ")
+        english = set(" ,.?abdefhijklmnopstuwzæðŋɑɔəɚɛɜɡɪɹɾʃʊʌʒʲˈˌːθᵻ")
+        left = {c for ph in sorted(english) for c in voice.apply_accent([ph], "russian")} - russian
         self.assertEqual(left, set())
+        # diphthongs, as single sounds and as the grouped items newer voices use
+        for pair in (["a", "ɪ"], ["e", "ɪ"], ["o", "ʊ"], ["a", "ʊ"], ["ɔ", "ɪ"], ["aɪ"], ["oʊ"]):
+            self.assertEqual(set(voice.apply_accent(pair, "russian")) - russian, set(), pair)
 
 
 class WavReaderTests(unittest.TestCase):
