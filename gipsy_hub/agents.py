@@ -21,7 +21,8 @@ How the router decides (cheapest first):
   2. Keywords: each agent has a keyword list. The best score wins.
   3. A tie, or no keyword at all: ask the model that's already loaded to pick
      one (a tiny JSON answer, about half a second). Short follow-ups like
-     "why?" stay with the agent you were just talking to.
+     "why?" or "look into that for me" stay with the agent you were just
+     talking to.
   4. Anything else: Gipsy answers itself.
 
 VRAM: the RTX 3060 has 12 GB. qwen3:8b (~7 GB with its context) and
@@ -47,6 +48,10 @@ import httpx
 log = logging.getLogger("gipsy")
 
 FOLLOW_UP = re.compile(r"^(and|but|so|why|how come|what about|how about|really|ok|okay|more|go on|explain)\b", re.I)
+# Short asks that point back at the last answer: "look into that for me",
+# "can you check it?", "find out more about this". Nothing in them says which
+# agent, so they belong to whoever answered last.
+REFERS_BACK = re.compile(r"\b(that|it|this|those|them|these|more)\b(\s+for\s+me)?(\s+please)?\s*[?.!]*$", re.I)
 
 
 @dataclass
@@ -243,7 +248,8 @@ class Nexus:
         recent = self.last_agent and (time.time() - self.last_time) < float(self.router.get("sticky_minutes", 5)) * 60
         last = self.agents.get(self.last_agent or "")
         short = len(text.split()) <= 3
-        if not ranked and recent and last and last.enabled and (short or FOLLOW_UP.match(text.strip())):
+        points_back = len(text.split()) <= 8 and bool(REFERS_BACK.search(text.strip()))
+        if not ranked and recent and last and last.enabled and (short or points_back or FOLLOW_UP.match(text.strip())):
             return Route(last, "follow-up")
         if not ranked and short:
             return Route(self.home, "home", "small talk")
