@@ -80,6 +80,49 @@ class VoiceTests(unittest.TestCase):
         v = FakeVoice({"voice_preset": "nope"})
         self.assertEqual(v.preset_name, voice.DEFAULT_PRESET)
 
+    def test_every_agent_has_its_own_voice(self):
+        import json
+
+        agents = json.loads((HERE / "agents.json").read_text(encoding="utf-8"))["agents"]
+        for key in ("striker", "cherno", "crimson", "coyote"):
+            name = agents[key]["voice"]
+            self.assertIn(name, voice.PRESETS, key)
+            self.assertEqual(voice.PRESETS[name]["agent"], key)
+        self.assertEqual(agents["gipsy"]["voice"], "")  # Gipsy keeps the chosen preset
+        # agent voices are listed with their agent, so the app can group them
+        listed = {x["id"]: x["agent"] for x in FakeVoice({}).list()}
+        self.assertEqual(listed["alpha"], "cherno")
+        self.assertEqual(listed["commander"], "")
+
+    def test_agent_voice_keeps_its_speed_under_the_slider(self):
+        v = FakeVoice({"voice_preset": "commander", "voice_pace_override": 1.08 * 1.2})
+        self.assertAlmostEqual(v.preset("alpha")["pace"], voice.PRESETS["alpha"]["pace"] * 1.2)
+        self.assertAlmostEqual(v.preset("typhoon")["pace"], voice.PRESETS["typhoon"]["pace"] * 1.2)
+        self.assertAlmostEqual(v.preset("northern")["pace"], 1.08 * 1.2)  # normal presets: replaced
+
+    def test_russian_accent_swaps(self):
+        # "the thing, we hold" said the Russian way
+        en = ["ð", "ə", " ", "θ", "ˈ", "ɪ", "ŋ", " ", "w", "i", "ː", " ", "h", "ˈ", "o", "ʊ", "l", "d"]
+        out = voice.apply_accent(en, "russian")
+        self.assertEqual("".join(out), "zə sˈɪnɡ vi xˈoɭd")
+        self.assertEqual(voice.apply_accent(["h", "ˈ", "e", "ɪ"], "russian"), ["x", "ˈ", "e", "j"])
+        self.assertEqual(voice.apply_accent(["a"], "nope"), ["a"])
+
+    def test_russian_accent_only_uses_russian_sounds(self):
+        """Every sound left after the swap is one a Russian voice was trained on.
+
+        The two sets were made with piper-tts's espeak-ng: every sound in a
+        long Russian sentence, and every sound in a long English one
+        (en-us). They are written out so the suite never loads espeak-ng
+        (the one CI run that did ended in a segfault after all tests passed)."""
+        russian = set(" ,.?!abdefijkmnoprstuvxyzɑɕəɛɡɪɭɵʃʌʑʒʲˈ")
+        english = set(" ,.?abdefhijklmnopstuwzæðŋɑɔəɚɛɜɡɪɹɾʃʊʌʒʲˈˌːθᵻ")
+        left = {c for ph in sorted(english) for c in voice.apply_accent([ph], "russian")} - russian
+        self.assertEqual(left, set())
+        # diphthongs, as single sounds and as the grouped items newer voices use
+        for pair in (["a", "ɪ"], ["e", "ɪ"], ["o", "ʊ"], ["a", "ʊ"], ["ɔ", "ɪ"], ["aɪ"], ["oʊ"]):
+            self.assertEqual(set(voice.apply_accent(pair, "russian")) - russian, set(), pair)
+
 
 class WavReaderTests(unittest.TestCase):
     def test_resamples_to_16k_mono(self):
@@ -151,6 +194,30 @@ class EndpointTests(unittest.TestCase):
             self.assertIsNone(self.hub.agent_voice(None))
         finally:
             striker.voice = saved
+
+    def test_agent_voice_failure_falls_back_to_gipsy(self):
+        """If an agent's voice breaks (download failed), Gipsy's voice answers."""
+        used = []
+
+        def raw(text, p):
+            used.append(p["name"])
+            if p.get("agent"):
+                raise OSError("download interrupted")
+            return tone(seconds=0.1), 22050
+
+        self.hub.VOICE._raw = raw
+        cherno = self.hub.AGENTS.get("cherno")
+        saved = cherno.voice
+        try:
+            cherno.voice = "alpha"
+            r = self.client.post("/api/tts", json={"text": "We study tonight.", "agent": "cherno"})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(used, ["alpha", self.hub.VOICE.preset_name])
+            # a preview of that voice still reports the error
+            r = self.client.post("/api/tts", json={"text": "Preview.", "preset": "alpha"})
+            self.assertEqual(r.status_code, 500)
+        finally:
+            cherno.voice = saved
 
     def test_pace_slider(self):
         saved = self.hub.CFG.get("voice_pace_override")

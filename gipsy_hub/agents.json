@@ -1,5 +1,5 @@
 {
-  "_about": "Nexus agents. Each agent is a role inside the one hub: its own prompt, tools and model. Gipsy Danger is the router and the one voice John talks to. Edit this file and restart the hub to change models, prompts, tools, keywords or voices. \"voice\" is a preset from Settings > Voice (empty = Gipsy's own voice). See docs/AGENTS.md.",
+  "_about": "Nexus agents. Each agent is a role inside the one hub: its own prompt, tools and model. Gipsy Danger is the router and the one voice John talks to. Edit this file and restart the hub to change models, prompts, tools, keywords or voices. \"voice\" is a preset from Settings > Voice (empty = Gipsy's own voice): eureka, alpha, typhoon and tango are the agents' own voices, inspired by their Jaeger crews; each has a B option to swap in. See docs/VOICE.md. See docs/AGENTS.md.",
 
   "router": {
     "enabled": true,
@@ -54,7 +54,7 @@
       "role": "Markets: stocks, prices, EMAs and charts, what members of Congress and politicians bought or sold, gold, silver, bonds and yields, the dollar, crypto, housing, earnings and Fed events, John's local portfolio.",
       "models": ["qwen3:14b", "qwen3:8b"],
       "keep_alive": "4m",
-      "voice": "northern",
+      "voice": "eureka",
       "think": false,
       "tools": ["get_price", "get_chart", "compare_chart", "get_emas", "get_economic", "market_calendar", "get_portfolio", "politician_trades", "search_news", "web_search"],
       "knowledge": true,
@@ -79,7 +79,7 @@
       "role": "Memory and school: notes John asked to remember, what was said in past chats, classes, homework and study help (Moodle now, Canvas later).",
       "models": ["qwen3:8b"],
       "keep_alive": "30m",
-      "voice": "obadiah",
+      "voice": "alpha",
       "think": false,
       "tools": ["remember", "recall", "get_week_agenda", "add_task", "web_search"],
       "knowledge": false,
@@ -100,7 +100,7 @@
       "role": "Scheduler: reminders and to-do items, appointments, this week's plan and briefing, what's due when, market-event dates.",
       "models": ["qwen3:4b", "qwen3:8b"],
       "keep_alive": "10m",
-      "voice": "",
+      "voice": "typhoon",
       "think": false,
       "tools": ["get_week_agenda", "add_task", "complete_task", "market_calendar"],
       "knowledge": false,
@@ -123,7 +123,7 @@
       "ollama_url": "",
       "wake_on_lan_mac": "",
       "keep_alive": "-1",
-      "voice": "",
+      "voice": "tango",
       "think": false,
       "tools": ["get_week_agenda", "market_calendar"],
       "knowledge": false,
