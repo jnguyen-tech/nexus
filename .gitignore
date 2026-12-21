@@ -5,6 +5,8 @@ gipsy_hub/hub.log
 __pycache__/
 gipsy_hub/knowledge/.index.json
 gipsy_hub/portfolio.json
+gipsy_hub/congress_trades.json
+gipsy_hub/congress_trades.tmp
 gipsy_hub/tasks.json
 gipsy_hub/calendars.json
 .env

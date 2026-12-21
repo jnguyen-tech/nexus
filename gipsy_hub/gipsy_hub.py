@@ -49,6 +49,7 @@ import ollama_boot
 import projects as projects_mod
 import markets
 import charts
+import politicians
 import briefing
 import voice as voice_mod
 import tools as _tools_module
@@ -65,6 +66,10 @@ TOOLS += charts.TOOLS
 _tools_module.FUNCTIONS.update(charts.FUNCTIONS)
 for _name in charts.FUNCTIONS:
     _tools_module.EXTRA_DESCRIPTIONS[_name] = lambda args, _name=_name: charts.describe(_name, args)
+# What members of Congress traded (STOCK Act filings) lives in politicians.py.
+TOOLS += politicians.TOOLS
+_tools_module.FUNCTIONS.update(politicians.FUNCTIONS)
+_tools_module.EXTRA_DESCRIPTIONS["politician_trades"] = politicians.describe
 
 HERE = Path(__file__).resolve().parent
 # Where config.json, downloaded voices and hub.log live. Next to this file by
@@ -119,6 +124,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # If Ollama isn't running when the hub starts (or stops later), start it.
     # Only for an Ollama on this PC; set false if you'd rather start it yourself.
     "start_ollama": True,
+    # Politician trades (politicians.py): read Congress's STOCK Act filings in
+    # the background so Striker can answer "who in Congress bought BMY?".
+    # congress_days = how far back to keep, congress_sync_hours = how often.
+    "congress_sync": True,
+    "congress_days": 365,
+    "congress_sync_hours": 12,
     # "Hey Gipsy, there's a kaiju" easter egg. Gipsy says this line in its own
     # voice, then plays your battle song. Point kaiju_song_path at an audio
     # file you own (mp3/m4a/wav), e.g. D:\\Music\\battle-song.mp3.
@@ -230,6 +241,8 @@ WARMER = ollama_boot.Warmer(AGENTS, IDLE, OLLAMA)
 MEMORY = memory_mod.Memory(DATA_DIR / "memory", CFG)
 PROJECTS = projects_mod.Projects(DATA_DIR / "projects", int(CFG.get("project_context_chars", 8000)))
 memory_mod.install_tools(MEMORY, _tools_module)
+# Congress trades: downloads new STOCK Act filings in the background.
+CONGRESS = politicians.init(CFG, DATA_DIR / "congress_trades.json")
 
 # ------------------------------------------------------------------ auth ----
 
@@ -247,6 +260,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # deprecated.
     await warm_up()
     IDLE.start()  # the watcher that unloads models when nobody's using Nexus
+    CONGRESS.start()  # reads new Congress trade filings a minute from now, then every 12 h
     yield
 
 
@@ -857,6 +871,19 @@ async def chart_data(symbol: str, range: str = "6mo", emas: str = "20,50,200", s
     if "error" in result:
         raise HTTPException(404, result["error"])
     return result["_chart"]
+
+
+@app.get("/api/congress-trades", dependencies=[Depends(check_key)])
+async def congress_trades(ticker: str = "", member: str = "", action: str = "any", days: int = 365, limit: int = 20) -> dict[str, Any]:
+    """What the politician_trades tool sees, e.g. /api/congress-trades?ticker=BMY"""
+    return await run_tool("politician_trades", {"ticker": ticker, "member": member, "action": action, "days": days, "limit": limit})
+
+
+@app.post("/api/congress-trades/sync", dependencies=[Depends(check_key)])
+async def congress_sync() -> dict[str, Any]:
+    """Read new filings now instead of waiting for the 12-hour timer."""
+    CONGRESS.kick()
+    return {"running": True, "progress": CONGRESS.progress, **CONGRESS.store.counts()}
 
 
 @app.get("/api/agents", dependencies=[Depends(check_key)])

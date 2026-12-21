@@ -146,6 +146,12 @@ class RouterTests(unittest.TestCase):
         # Pinning a specialist still skips the router.
         self.assertEqual(self.who("What's on this week?", forced="striker"), "striker")
 
+    def test_congress_questions_go_to_striker(self):
+        self.assertEqual(self.who("which politicians are investing in BMY"), "striker")
+        self.assertEqual(self.who("has any senator sold Nvidia lately"), "striker")
+        self.assertEqual(self.who("who in congress bought bristol myers"), "striker")
+        self.assertIn("politician_trades", self.nx.agents["striker"].tools)
+
     def test_disabled_agent_is_never_picked(self):
         self.assertEqual(self.who("Coyote, status report please"), "gipsy")
         self.assertNotIn("coyote", [a.key for a in self.nx.active()])
@@ -154,6 +160,10 @@ class RouterTests(unittest.TestCase):
         self.nx.remember_route(self.nx.agents["striker"])
         self.assertEqual(self.who("why?"), "striker")
         self.assertEqual(self.who("and what about next month, does that change it"), "striker")
+        # "Look into that" points back at Striker's answer (the screenshot
+        # where it drifted to Gipsy, who had no tool for it).
+        self.assertEqual(self.who("look into that for me"), "striker")
+        self.assertEqual(self.who("can you look into that for me?"), "striker")
         self.nx.last_time -= 3600  # an hour later it's small talk again
         self.assertEqual(self.who("why?"), "gipsy")
 
