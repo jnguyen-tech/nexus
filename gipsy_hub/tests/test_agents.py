@@ -241,7 +241,9 @@ class IdleTests(unittest.TestCase):
         CALLS.clear()
 
     def test_keep_alive_is_capped_to_idle_window(self):
-        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["gipsy"]), "120s")  # 30m -> 2 min
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["gipsy"]), "600s")  # 30m -> 10 min
+        self.assertEqual(self.nx.keep_alive_for(self.nx.agents["striker"]), "4m")  # already shorter
+        self.nx.vram["idle_minutes"] = 2
         self.assertEqual(self.nx.keep_alive_for(self.nx.agents["striker"]), "120s")  # 4m -> 2 min
         self.nx.vram["idle_minutes"] = 5
         self.assertEqual(self.nx.keep_alive_for(self.nx.agents["striker"]), "4m")  # already shorter
@@ -259,7 +261,7 @@ class IdleTests(unittest.TestCase):
         self.assertEqual(len(STATE["loaded"]), 2)
 
     def test_unloads_everything_after_idle_window(self):
-        self.watch.last_active = time.time() - 121
+        self.watch.last_active = time.time() - 601
         gone = run(self.watch.check())
         self.assertEqual(sorted(gone), ["nomic-embed-text", "qwen3:8b"])
         self.assertEqual(STATE["loaded"], [])

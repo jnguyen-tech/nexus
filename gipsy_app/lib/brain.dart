@@ -177,6 +177,8 @@ class GipsyBrain extends ChangeNotifier {
         status = 'Hub is up, but Ollama is not running';
       } else {
         status = 'Online via ${settings.candidateUrls.length > 1 ? settings.describe(hubInfo!.url) : hubInfo!.url}';
+        _lastWarm = null; // a fresh connection always warms
+        warmUp('app opened');
         unawaited(_loadAgents());
         unawaited(_loadProjectsQuietly());
         final problems = hubInfo!.problems;
@@ -191,6 +193,21 @@ class GipsyBrain extends ChangeNotifier {
   }
 
   DateTime? _lastHubStart;
+  DateTime? _lastWarm;
+
+  /// Ask the hub to load the model now, because John is about to ask
+  /// something: the app opened, "Hey Gipsy" was heard, the visor was
+  /// tapped, or he started typing. Loading a model takes a few seconds, and
+  /// this way it happens while he's still talking or typing. At most once
+  /// every 45 seconds (the hub ignores it in game mode anyway).
+  void warmUp(String reason) {
+    if (hubInfo == null) return;
+    final last = _lastWarm;
+    if (last != null && DateTime.now().difference(last) < const Duration(seconds: 45)) return;
+    _lastWarm = DateTime.now();
+    unawaited(hub.warm(agent: settings.agent, reason: reason));
+  }
+
 
   /// On the PC with the hub installed, starts the hub (hidden) when the app
   /// can't reach it, so John never has to run start_hub.bat by hand. Only
@@ -234,6 +251,9 @@ class GipsyBrain extends ChangeNotifier {
     settings.agent = key;
     await settings.save();
     _driftTo(key == 'auto' ? 'gipsy' : key);
+    // Striker uses a different model than Gipsy: start loading it now.
+    _lastWarm = null;
+    warmUp('picked ${key == 'auto' ? 'Nexus' : key}');
     notifyListeners();
   }
 
@@ -278,6 +298,7 @@ class GipsyBrain extends ChangeNotifier {
       final rest = afterWakePhrase(heard);
       if (rest == null) continue;
       _wakeLoopRunning = false;
+      warmUp('wake word');
       if (rest.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length >= 2) {
         // "Hey Gipsy, what's the weather" -> answer straight away
         _setMode(GipsyMode.idle);
@@ -295,6 +316,7 @@ class GipsyBrain extends ChangeNotifier {
   /// Tap on the visor, or "Hey Gipsy" on its own: wake and listen.
   Future<void> wakeAndListen() async {
     _sleepTimer?.cancel();
+    warmUp('listening');
     await mouth.stop();
     await ears.stop();
     if (!micAllowed) {

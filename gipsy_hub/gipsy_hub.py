@@ -45,6 +45,7 @@ from knowledge import KnowledgePack
 import agents as agents_mod
 import idle as idle_mod
 import memory as memory_mod
+import ollama_boot
 import projects as projects_mod
 import markets
 import briefing
@@ -108,6 +109,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Load the daily model into the graphics card when the hub starts, so
     # your first question doesn't wait for it.
     "preload_model": True,
+    # If Ollama isn't running when the hub starts (or stops later), start it.
+    # Only for an Ollama on this PC; set false if you'd rather start it yourself.
+    "start_ollama": True,
     # "Hey Gipsy, there's a kaiju" easter egg. Gipsy says this line in its own
     # voice, then plays your battle song. Point kaiju_song_path at an audio
     # file you own (mp3/m4a/wav), e.g. D:\\Music\\battle-song.mp3.
@@ -213,6 +217,9 @@ AGENTS = agents_mod.Nexus(AGENTS_PATH, CFG)
 # Unloads every model when Nexus isn't in use, and runs game mode (idle.py).
 IDLE = idle_mod.IdleWatch(AGENTS)
 AGENTS.idle = IDLE
+# Starts Ollama if it isn't running, and loads models ahead of time (ollama_boot.py).
+OLLAMA = ollama_boot.OllamaKeeper(CFG)
+WARMER = ollama_boot.Warmer(AGENTS, IDLE, OLLAMA)
 MEMORY = memory_mod.Memory(DATA_DIR / "memory", CFG)
 PROJECTS = projects_mod.Projects(DATA_DIR / "projects", int(CFG.get("project_context_chars", 8000)))
 memory_mod.install_tools(MEMORY, _tools_module)
@@ -1038,6 +1045,25 @@ async def unload_now() -> dict[str, Any]:
     return {"unloaded": await IDLE.unload_all("asked to unload")}
 
 
+class WarmIn(BaseModel):
+    agent: Optional[str] = None  # an agent key ("striker"), or empty/"auto" for Gipsy
+    reason: str = ""  # "app opened", "wake word", "typing"... (only for the log)
+
+
+@app.post("/api/warm", dependencies=[Depends(check_key)])
+async def warm(body: WarmIn) -> dict[str, Any]:
+    """The app is about to be used: load the model now, in the background, so
+    it's ready by the time the question arrives. Returns straight away.
+    status: ready | loading | game_mode | ollama_down."""
+    model, keep = home_model_and_keep()
+    if AGENTS.enabled:
+        agent = AGENTS.get(body.agent) if body.agent and body.agent != "auto" else None
+        agent = agent if agent and not agent.ollama_url else AGENTS.home
+        model, keep = await AGENTS.pick_model(agent), AGENTS.keep_alive_for(agent)
+    status = await WARMER.warm(model, keep, body.reason or "app")
+    return {"status": status, "model": model, "game_mode": IDLE.game_mode}
+
+
 # ---------------------------------------------------------------- health ----
 
 
@@ -1052,9 +1078,12 @@ async def health() -> dict[str, Any]:
             models = [m["name"] for m in r.json().get("models", [])]
     except Exception:
         pass
+    if not ollama_ok:
+        OLLAMA.kick()  # Ollama closed or crashed? Start it again in the background.
     return {
         "name": "Gipsy Hub",
         "ollama": ollama_ok,
+        "ollama_starting": OLLAMA.starting,
         "models": models,
         "daily_model": CFG["daily_model"],
         "deep_model": CFG["deep_model"],
@@ -1071,20 +1100,19 @@ async def health() -> dict[str, Any]:
     }
 
 
+def home_model_and_keep() -> tuple[str, Any]:
+    """Gipsy's own model and how long Ollama should keep it (idle cap applied)."""
+    return CFG["daily_model"], IDLE.cap(CFG["keep_alive"])
+
+
 async def preload_model() -> None:
     """Ask Ollama to load Gipsy's model now (an empty request just loads it)."""
     if IDLE.game_mode:
         return
-    model, keep = CFG["daily_model"], IDLE.cap(CFG["keep_alive"])
+    model, keep = home_model_and_keep()
     if AGENTS.enabled:
         model, keep = await AGENTS.pick_model(AGENTS.home), AGENTS.keep_alive_for(AGENTS.home)
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=5)) as client:
-            t = time.perf_counter()
-            await client.post(f"{CFG['ollama_url']}/api/generate", json={"model": model, "keep_alive": keep})
-            log.info("%s is loaded and ready (%.1f s)", model, time.perf_counter() - t)
-    except Exception as e:
-        log.warning("Couldn't preload %s: %s", model, e)
+    await WARMER.warm(model, keep, "hub start")
 
 
 async def warm_up() -> None:
@@ -1106,15 +1134,21 @@ async def warm_up() -> None:
             log.exception("Whisper (hearing) didn't load")
 
     asyncio.create_task(_load())
-    if CFG.get("preload_model", True):
-        asyncio.create_task(preload_model())
-    if CFG.get("knowledge_enabled", True):
-        async def _index() -> None:
+
+    async def _ollama_then_models() -> None:
+        # Wait for Ollama first (starting it if needed). Before, the preload
+        # and the knowledge index ran straight away and failed for good if
+        # Ollama was still starting up at login.
+        if not await OLLAMA.ensure_running():
+            log.warning("Ollama isn't answering at %s. Open Ollama, then ask again.", CFG["ollama_url"])
+        if CFG.get("knowledge_enabled", True):
             async with IDLE.busy("task: knowledge index", background=True) as ok:
                 if ok:
                     await KNOWLEDGE.build_index()
+        if CFG.get("preload_model", True):
+            await preload_model()
 
-        asyncio.create_task(_index())
+    asyncio.create_task(_ollama_then_models())
 
 
 # --------------------------------------------------------- web version ----

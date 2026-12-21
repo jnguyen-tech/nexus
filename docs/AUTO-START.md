@@ -9,7 +9,7 @@ The hub (`gipsy_hub`, the "brain") is the program on your PC that every Nexus ap
 
 **Why both?** The phone, iPad, laptop and web app reach the hub over Wi-Fi or Tailscale. They can't start a program on your PC, so the hub has to be running already. Auto-start at login makes sure it is. The Windows app's wake-up is the backup, for example after you ran `stop_hub.bat` or game mode closed things down.
 
-**Does it cost anything while I game?** Almost nothing. The hub itself is a small Python web server. The big part is the AI models in Ollama, and the hub already unloads them from the graphics card after 2 minutes idle (and right away in game mode). So a hub sitting in the background uses a little RAM and no GPU.
+**Does it cost anything while I game?** Almost nothing. The hub itself is a small Python web server. The big part is the AI models in Ollama, and the hub already unloads them from the graphics card after 10 minutes idle (and right away in game mode). So a hub sitting in the background uses a little RAM and no GPU.
 
 **Can two hubs end up running?** No. Before it starts, the hub checks whether something already answers on port 8765. If one does, the new copy prints "already running" and quits. So login auto-start, the app and `start_hub.bat` can all fire without clashing.
 
