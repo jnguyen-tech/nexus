@@ -47,13 +47,18 @@ That's owner (SP = spouse), asset, ticker, asset type (ST = stock), P/S/E
 (purchase, sale, exchange), trade date, notification date and amount. A
 regular expression in `politicians.py` (`_HOUSE_ROW`) picks those apart.
 
+Some trades have no ticker (Treasury bills, bonds, private funds, a house).
+They still show up when you ask about a member, just not for a ticker.
+
 Old **paper** filings are scanned images with no text inside, so they're
-skipped. The tool says how many it couldn't read.
+skipped (about 1 in 8). The tool says how many it couldn't read.
 
 ### 3. Why it syncs in the background
 
-Reading a year of filings means downloading hundreds of PDFs and pages.
-That takes a few minutes, far too long to make you wait mid-chat. So:
+Reading a year of filings means downloading about 700 reports (535 House
+PDFs and 157 Senate pages when this was built, about 6,000 trades). That
+took about 75 seconds on a fast connection and could take a few minutes at
+home, far too long to make you wait mid-chat. So:
 
 1. A minute after the hub starts, it downloads the filings it hasn't read yet (newest first) and saves the trades to `congress_trades.json` in the hub folder.
 2. Every 12 hours it does the same again, and only new filings get downloaded.

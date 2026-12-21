@@ -23,7 +23,7 @@ def days_ago(n):
 
 HOUSE_XML = """<?xml version="1.0" encoding="utf-8"?>
 <FinancialDisclosure>
-  <Member><Prefix>Hon.</Prefix><Last>Smith</Last><First>Jane</First><Suffix /><FilingType>P</FilingType>
+  <Member><Prefix>Hon.</Prefix><Last>Smith</Last><First>Jane Mrs</First><Suffix /><FilingType>P</FilingType>
     <StateDst>CA11</StateDst><Year>2026</Year><FilingDate>4/2/2026</FilingDate><DocID>20030001</DocID></Member>
   <Member><Prefix /><Last>Jones</Last><First>Bob</First><Suffix>Jr.</Suffix><FilingType>O</FilingType>
     <StateDst>TX02</StateDst><Year>2026</Year><FilingDate>5/15/2026</FilingDate><DocID>10070001</DocID></Member>
@@ -60,6 +60,17 @@ JT NVIDIA Corporation - Common Stock
 (NVDA) [OP]
 E 02/27/2026 02/28/2026 Over $50,000,000
 F S: New
+US Tres Bill Int 0.000% mat
+11/26/2027 dtd 11/27/2026 [GS]
+P 11/27/2026 12/08/2026 $250,001 -
+$500,000
+F\x00\x00 S\x00\x00: New
+S\x00 O\x00: Stephens Advantage Account
+SP 1635 Chestnut Street [OT] P 11/16/2026 11/16/2026 $1,000,001 -
+$5,000,000
+F S: New
+L: San Francisco, CA, US
+D: Purchase of residential investment condominium.
 * For the complete list of asset type abbreviations, please visit https://fd.house.gov/reference/asset-type-codes.aspx.
 I V D
 """
@@ -82,6 +93,11 @@ SENATE_PAGE = """<html><body><h2>Periodic Transaction Report for 04/01/2026</h2>
 <td>$15,001 - $50,000</td><td>--</td></tr>
 <tr><td>2</td><td>03/26/2026</td><td>Self</td><td>--</td><td>US Treasury Bill</td><td>Other</td><td>Sale (Full)</td>
 <td>$50,001 - $100,000</td><td>--</td></tr>
+<tr><td>3</td><td>
+  11/30/2026 </td><td>Self</td><td>
+  -- </td><td>
+  AAPL - Apple Inc. - Common Stock </td><td>Stock</td><td>Sale (Partial)</td>
+<td>$50,001 - $100,000</td><td>--</td></tr>
 </tbody></table></body></html>"""
 
 
@@ -93,8 +109,8 @@ class Parsers(unittest.TestCase):
 
     def test_house_ptr_rows(self):
         trades = pol.parse_house_ptr(HOUSE_TEXT)
-        self.assertEqual(len(trades), 3)
-        bmy, aapl, nvda = trades
+        self.assertEqual(len(trades), 5)
+        bmy, aapl, nvda, tbill, condo = trades
         self.assertEqual(bmy["ticker"], "BMY")
         self.assertEqual(bmy["asset"], "Bristol-Myers Squibb Company")
         self.assertEqual(bmy["owner"], "Spouse")
@@ -110,6 +126,11 @@ class Parsers(unittest.TestCase):
         self.assertEqual(nvda["type"], "Exchange")
         self.assertEqual(nvda["amount"], "Over $50,000,000")
         self.assertEqual(nvda["asset"], "NVIDIA Corporation - Common Stock")
+        # No ticker: a Treasury bill and a property still count for "what did X trade".
+        self.assertEqual((tbill["ticker"], tbill["asset_type"]), ("", "GS"))
+        self.assertEqual(tbill["asset"], "US Tres Bill Int 0.000% mat 11/26/2027 dtd 11/27/2026")
+        self.assertEqual(tbill["amount"], "$250,001 - $500,000")
+        self.assertEqual((condo["owner"], condo["asset"], condo["amount"]), ("Spouse", "1635 Chestnut Street", "$1,000,001 - $5,000,000"))
 
     def test_house_ptr_text_from_a_real_pdf(self):
         """pypdf really reads a PDF; scanned (textless) PDFs give no trades."""
@@ -141,7 +162,7 @@ class Parsers(unittest.TestCase):
 
     def test_senate_ptr_page(self):
         trades = pol.parse_senate_ptr(SENATE_PAGE)
-        self.assertEqual(len(trades), 2)
+        self.assertEqual(len(trades), 3)
         self.assertEqual(trades[0]["ticker"], "BMY")
         self.assertEqual(trades[0]["asset"], "Bristol-Myers Squibb Company Common Stock")
         self.assertEqual(trades[0]["owner"], "Spouse")
@@ -149,6 +170,8 @@ class Parsers(unittest.TestCase):
         self.assertEqual(trades[0]["traded"], "2026-03-25")
         self.assertEqual(trades[1]["ticker"], "")
         self.assertEqual(trades[1]["type"], "Sale")
+        # Ticker column empty, ticker written into the name instead.
+        self.assertEqual((trades[2]["ticker"], trades[2]["asset"], trades[2]["type"]), ("AAPL", "Apple Inc. - Common Stock", "Sale (partial)"))
 
 
 class Tool(unittest.TestCase):

@@ -112,9 +112,12 @@ def parse_house_index(xml_text: str) -> list[dict[str, str]]:
         first = (m.findtext("First") or "").strip()
         last = (m.findtext("Last") or "").strip()
         suffix = (m.findtext("Suffix") or "").strip()
+        # The index sometimes has titles inside names ("John J Mr McGuire III").
+        name = " ".join(x for x in (first, last, suffix) if x)
+        name = " ".join(w for w in name.split() if w.rstrip(".").lower() not in ("mr", "mrs", "ms", "dr", "hon"))
         out.append({
             "id": (m.findtext("DocID") or "").strip(),
-            "name": " ".join(x for x in (first, last, suffix) if x),
+            "name": name,
             "district": (m.findtext("StateDst") or "").strip(),
             "year": (m.findtext("Year") or "").strip(),
             "filed": us_date(m.findtext("FilingDate") or ""),
@@ -122,10 +125,11 @@ def parse_house_index(xml_text: str) -> list[dict[str, str]]:
     return [d for d in out if d["id"]]
 
 
-# One trade line in a House PTR, after all whitespace is squashed to single
-# spaces. The asset name is whatever comes before "(TICKER) [XX]".
+# One trade line in a House PTR. The asset name is whatever comes before
+# "(TICKER) [XX]". Assets with no ticker (Treasury bills, funds, property)
+# have just "[XX]", the asset type code.
 _HOUSE_ROW = re.compile(
-    r"\((?P<ticker>[A-Z][A-Z0-9.\-/]{0,9})\)\s*\[(?P<kind>[A-Z]{2})\]\s*"
+    r"(?:\((?P<ticker>[A-Z][A-Z0-9.\-/]{0,9})\)\s*)?\[(?P<kind>[A-Z]{2})\]\s*"
     r"(?P<tx>S\s*\(partial\)|P|S|E)\s+"
     r"(?P<traded>\d{1,2}/\d{1,2}/\d{4})\s*(?P<notified>\d{1,2}/\d{1,2}/\d{4})\s*"
     r"(?P<amount>Over \$[\d,]+|\$[\d,]+\s*-\s*\$[\d,]+|\$[\d,]+(?:\s*-)?)"
@@ -148,23 +152,26 @@ def _clean_pdf_text(text: str) -> str:
 
 
 def _asset_name(before: str) -> tuple[str, str]:
-    """Text between the previous row and '(TICKER)' -> (owner code, asset name).
+    """Text between the previous row and '(TICKER) [XX]' -> (owner code, asset name).
 
-    The asset name is the text on the ticker's own line, plus the line
-    above when the name wrapped ("Bristol-Myers Squibb Company" then
-    "(BMY) [ST]" on the next line). Filing status, sub-owner and description
-    lines are skipped. A leading SP / JT / DC is the owner."""
-    lines = before.split("\n")
-    same_line = lines[-1].strip()
-    above = [ln for ln in lines[:-1] if ln.strip() and not _NOISE_LINE.match(ln.strip())]
+    The asset name is the text on the ticker's own line, plus the line just
+    above it when the name wrapped ("Bristol-Myers Squibb Company" then
+    "(BMY) [ST]" on the next line). Filing status, sub-owner, location and
+    description lines ("F S:", "S O:", "L:", "D:") are not part of it. A
+    leading SP / JT / DC is the owner."""
+    lines = [ln.strip() for ln in before.split("\n")]
+    same_line = lines[-1]
+    above = lines[-2] if len(lines) >= 2 else ""
+    if above and _NOISE_LINE.match(above):
+        above = ""
     parts = [same_line] if same_line else []
-    if above and (not same_line or len(same_line.split()) <= 2 and not re.match(r"^(SP|JT|DC)\b", same_line)):
-        parts.insert(0, above[-1])
+    if above and not re.match(r"^(SP|JT|DC)\b", same_line):
+        parts.insert(0, above)
     words = " ".join(parts).split()
     owner = ""
     if words and words[0] in ("SP", "JT", "DC"):
         owner = words.pop(0)
-    return owner, " ".join(words[-14:]).strip(" -:")
+    return owner, " ".join(words[-16:]).strip(" -:")
 
 
 def parse_house_ptr(text: str) -> list[dict[str, str]]:
@@ -183,7 +190,7 @@ def parse_house_ptr(text: str) -> list[dict[str, str]]:
                 amount = f"{amount} - {nxt.group(1)}"
                 pos += nxt.end()
         trades.append({
-            "ticker": m.group("ticker").upper(),
+            "ticker": (m.group("ticker") or "").upper(),
             "asset": asset,
             "asset_type": m.group("kind"),
             "type": HOUSE_TYPES.get(re.sub(r"\s+", " ", m.group("tx")), m.group("tx")),
@@ -261,14 +268,18 @@ def parse_senate_ptr(page: str) -> list[dict[str, str]]:
             continue
         cell = {h: row[i] for i, h in enumerate(head)}
         ticker = cell.get("ticker", "").strip()
+        asset = cell.get("asset name", "")
         if not ticker or ticker in ("--", "N/A"):
-            ticker = ""
+            # Some reports leave the Ticker column empty and write the
+            # ticker into the name instead: "AAPL - Apple Inc. - Common Stock".
+            m = re.match(r"^([A-Z][A-Z0-9.\-]{0,6}) - (.+)$", asset)
+            ticker, asset = (m.group(1), m.group(2)) if m else ("", asset)
         kind = cell.get("type", "")
         trades.append({
             "ticker": ticker.upper(),
-            "asset": cell.get("asset name", ""),
+            "asset": asset,
             "asset_type": cell.get("asset type", ""),
-            "type": kind.replace("Sale (Full)", "Sale").strip(),
+            "type": kind.replace("Sale (Full)", "Sale").replace("(Partial)", "(partial)").strip(),
             "owner": cell.get("owner", "") or "Self",
             "traded": us_date(cell.get("transaction date", "")),
             "amount": cell.get("amount", ""),
