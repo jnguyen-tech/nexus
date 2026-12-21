@@ -7,7 +7,7 @@ voice. Behind the scenes each question goes to the agent that's best at it.
 | Agent | Job | Model | Tools |
 |---|---|---|---|
 | **Gipsy Danger** | Router and general chat: small talk, weather, general news | qwen3:8b | weather, news, web search, quick prices, add to to-do, this week |
-| **Striker Eureka** | Markets tutor: stocks, EMAs, gold/silver, bonds and yields, crypto, housing, your portfolio | qwen3:14b (uses 8b if 14b isn't pulled) | prices, EMAs, FRED data, market calendar, portfolio.json, news |
+| **Striker Eureka** | Markets tutor: stocks, EMAs, gold/silver, bonds and yields, crypto, housing, your portfolio | qwen3:14b (uses 8b if 14b isn't pulled) | prices, charts in the chat (see [CHARTS.md](CHARTS.md)), EMAs, FRED data, market calendar, portfolio.json, news |
 | **Cherno Alpha** | Memory and school: notes you ask it to keep, past chats, homework and study help | qwen3:8b + nomic-embed-text | remember, recall, this week (school calendar), add to to-do |
 | **Crimson Typhoon** | Scheduler: to-do list, appointments, this week's briefing, what's due | qwen3:4b (uses 8b if 4b isn't pulled) | this week, add / complete tasks, market calendar |
 | **Coyote Tango** | Always-on scout for the future mini PC | qwen3:1.7b | switched off until the mini PC exists |

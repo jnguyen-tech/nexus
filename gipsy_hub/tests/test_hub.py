@@ -39,6 +39,16 @@ async def fake_chat(req: Request):
     last = body["messages"][-1]
 
     def lines():
+        if last["role"] == "user" and "chart of" in last["content"].lower() and "tools" in body:
+            call = {"function": {"name": "get_chart", "arguments": {"symbol": "gold", "range": "3mo", "emas": [20]}}}
+            yield json.dumps({"message": {"role": "assistant", "content": "", "tool_calls": [call]}, "done": False}) + "\n"
+            yield json.dumps({"message": {"role": "assistant", "content": ""}, "done": True}) + "\n"
+            return
+        if last["role"] == "tool" and last.get("tool_name") == "get_chart":
+            assert "_chart" not in last["content"]  # the model never sees the candles
+            yield json.dumps({"message": {"role": "assistant", "content": "Gold is trending."}, "done": False}) + "\n"
+            yield json.dumps({"message": {"role": "assistant", "content": ""}, "done": True}) + "\n"
+            return
         if last["role"] == "user" and "gold" in last["content"].lower() and "tools" in body:
             call = {"function": {"name": "get_price", "arguments": {"symbol": "gold"}}}
             yield json.dumps({"message": {"role": "assistant", "content": "", "tool_calls": [call]}, "done": False}) + "\n"
@@ -195,6 +205,20 @@ class ChatLoopTests(unittest.TestCase):
         sys_prompt = SEEN[0]["messages"][0]["content"]
         self.assertIn("It is now", sys_prompt)
         self.assertNotIn("{now}", sys_prompt)
+
+    def test_chart_goes_to_the_app_not_the_model(self):
+        body = gipsy_hub.ChatIn(messages=[{"role": "user", "content": "Show me a chart of gold"}])
+        evs = run(collect(body))
+        charts_ev = [e for e in evs if e["type"] == "chart"]
+        self.assertEqual(len(charts_ev), 1)
+        ch = charts_ev[0]["chart"]
+        self.assertEqual(ch["symbol"], "GC=F")
+        self.assertEqual(len(ch["t"]), len(ch["c"]))
+        self.assertIn("tradingview.com", ch["tradingview"])
+        tool_msg = SEEN[-1]["messages"][-1]
+        self.assertEqual(tool_msg["role"], "tool")
+        self.assertNotIn('"t":', tool_msg["content"])
+        self.assertEqual(evs[-1]["type"], "done")
 
     def test_replies_use_short_keep_alive(self):
         body = gipsy_hub.ChatIn(messages=[{"role": "user", "content": "Tell me a joke about robots, please."}])

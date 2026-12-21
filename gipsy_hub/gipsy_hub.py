@@ -48,6 +48,7 @@ import memory as memory_mod
 import ollama_boot
 import projects as projects_mod
 import markets
+import charts
 import briefing
 import voice as voice_mod
 import tools as _tools_module
@@ -58,6 +59,12 @@ TOOLS += markets.TOOLS
 _tools_module.FUNCTIONS.update(markets.FUNCTIONS)
 for _name, _line in markets.DESCRIBE.items():
     _tools_module.EXTRA_DESCRIPTIONS[_name] = lambda args, _line=_line: _line
+# Charts for Striker Eureka live in charts.py. A chart tool's result carries
+# a "_chart" part that goes to the app (drawn there), not to the model.
+TOOLS += charts.TOOLS
+_tools_module.FUNCTIONS.update(charts.FUNCTIONS)
+for _name in charts.FUNCTIONS:
+    _tools_module.EXTRA_DESCRIPTIONS[_name] = lambda args, _name=_name: charts.describe(_name, args)
 
 HERE = Path(__file__).resolve().parent
 # Where config.json, downloaded voices and hub.log live. Next to this file by
@@ -571,6 +578,7 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
     {"type":"agent","agent":"striker","name":"Striker Eureka","text":"Drifting to Striker Eureka."}
     {"type":"thinking","text":...} {"type":"token","text":...}
     {"type":"tool","name":...,"text":...}  (a tool or the knowledge pack is in use)
+    {"type":"chart","chart":{...}}  (candles/EMAs to draw; see charts.py)
     {"type":"done","model":...,"agent":...}    {"type":"error","text":...}
 
     Steps: (1) the router picks an agent, (2) make room in the graphics card
@@ -740,6 +748,10 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
                     yield ev("tool", name=name, text=describe_call(name, args))
                     log.info("Tool %s %s", name, args)
                     result = await run_tool(name, args)
+                    chart = result.pop("_chart", None) if isinstance(result, dict) else None
+                    if chart:
+                        # The app draws it; the model only gets the summary.
+                        yield ev("chart", text="", chart=chart)
                     messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)[:6000]})
             yield finished()
     except httpx.ConnectError:
@@ -835,6 +847,16 @@ async def tool_test(name: str, q: str = "") -> dict[str, Any]:
 
 
 # ----------------------------------------------------------- Nexus agents --
+
+
+@app.get("/api/chart", dependencies=[Depends(check_key)])
+async def chart_data(symbol: str, range: str = "6mo", emas: str = "20,50,200", style: str = "candles") -> dict[str, Any]:  # noqa: A002
+    """Chart data without asking the model, e.g. /api/chart?symbol=gold&range=1y&emas=50,200"""
+    periods = [int(p) for p in emas.split(",") if p.strip().isdigit()]
+    result = await run_tool("get_chart", {"symbol": symbol, "range": range, "emas": periods, "style": style})
+    if "error" in result:
+        raise HTTPException(404, result["error"])
+    return result["_chart"]
 
 
 @app.get("/api/agents", dependencies=[Depends(check_key)])

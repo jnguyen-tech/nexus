@@ -49,6 +49,7 @@ flowchart LR
 | Feature | How |
 |---|---|
 | Chat | Type or talk. Replies stream in word by word. Delete a chat from its "..." menu (or press and hold it on a phone). |
+| Charts | Striker draws price charts (candles, EMAs, volume, RSI) and comparison charts right in the chat, each with an Open in TradingView button. See [docs/CHARTS.md](docs/CHARTS.md). |
 | Projects | Folders for chats about one thing (a class, the robot build), each with instructions, notes and files (PDF, text, code) that every agent reads before answering. See [docs/PROJECTS.md](docs/PROJECTS.md). |
 | Voice out | Gipsy's own deep, warm, gravelly British voice, made on the PC by reshaping stock voices (pitch, pace, warmth, grit). Pick from several in Settings > Voice, with a preview button. Replies are spoken when you talk to Nexus and stay quiet when you type (change it to Always or Off in Settings > Voice). Gipsy starts talking after the first phrase, without waiting for the whole answer. See [docs/VOICE.md](docs/VOICE.md). |
 | Voice in | Tap the visor or the mic. Whisper on the PC writes down what you said. |
@@ -338,6 +339,7 @@ docker-compose.yml   hub + Open WebUI (+ Home Assistant) in one command
 .env.example         settings for docker-compose (copy to .env)
 docs/DOCKER.md       beginner's guide to the Docker setup
 docs/AGENTS.md       how the Nexus agents and router work, and how to test them by voice
+docs/CHARTS.md       Striker's charts and market data, step by step
 docs/VOICE.md        Gipsy's voices, sample clips, speed tips
 docs/WEB-APP.md      Gipsy on iPhone/iPad from Safari's Home Screen (Tailscale https)
 docs/images/         screenshots and renders used in this README
