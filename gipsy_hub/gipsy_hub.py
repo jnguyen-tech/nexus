@@ -683,6 +683,9 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
         messages += history[:-1] + [{"role": "system", "content": notes}] + history[-1:]
     else:
         messages += history
+    if agent and agent.reminder and messages and messages[-1]["role"] == "user":
+        # Just before John's message (and before the notes, if any were found).
+        messages.insert(len(messages) - (2 if notes else 1), {"role": "system", "content": agent.reminder})
 
     use_tools = bool(CFG.get("tools_enabled", True))
     tool_list = AGENTS.tools_for(agent, TOOLS) if agent else TOOLS

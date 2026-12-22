@@ -40,7 +40,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import tools as _tools
-from tools import YIELD_SYMBOLS, _fmt, ema, resolve_symbol
+from tools import YIELD_SYMBOLS, _fmt, ema
 
 # ------------------------------------------------------------- ranges -------
 
@@ -215,12 +215,12 @@ def _pct(a: float, b: float) -> str:
 
 
 async def get_chart(symbol: str, range: str = "6mo", emas: list[int] | None = None, style: str = "candles") -> dict[str, Any]:  # noqa: A002
-    sym = resolve_symbol(symbol)
     rng = pick_range(range)
     _, interval, download = RANGES[rng]
     periods = sorted({int(p) for p in (emas if emas is not None else [20, 50, 200]) if 2 <= int(p) <= 400})[:5]
 
-    raw = await _tools._yahoo_chart(sym, download, interval)  # via the module so tests can swap it
+    # Finds the symbol too: "AMKOR" or "Oracle" become AMKR / ORCL via Yahoo's search.
+    sym, raw, looked_up = await _tools.market_data(symbol, download, interval)
     bars = ohlcv(raw)
     if not bars:
         raise LookupError(f"No chart data for {sym}")
@@ -234,6 +234,7 @@ async def get_chart(symbol: str, range: str = "6mo", emas: list[int] | None = No
     # shown, so the line is already settled at the left edge of the chart.
     lines = []
     ema_now: dict[str, Any] = {}
+    trend_input: dict[int, tuple[float, bool]] = {}
     last_close = closes[-1]
     for i, p in enumerate(periods):
         series = ema(closes, p)
@@ -242,7 +243,8 @@ async def get_chart(symbol: str, range: str = "6mo", emas: list[int] | None = No
             continue
         full: list[float | None] = [None] * (len(closes) - len(series)) + series
         lines.append({"label": f"EMA{p}", "color": EMA_COLORS[i % len(EMA_COLORS)], "values": [_round(v) for v in full[start:]]})
-        ema_now[f"EMA{p}"] = {"value": _fmt(sym, series[-1]), "price_is": "above" if last_close > series[-1] else "below"}
+        ema_now[f"EMA{p}"] = {"value": _fmt(sym, series[-1]), "price_is": _tools.ema_distance(last_close, series[-1])}
+        trend_input[p] = (series[-1], len(series) > 5 and series[-1] > series[-6])
 
     first_close = shown[0][4]
     high = max(b[2] for b in shown)
@@ -290,25 +292,23 @@ async def get_chart(symbol: str, range: str = "6mo", emas: list[int] | None = No
         "range_high": stats["high"],
         "range_low": stats["low"],
         "last": stats["last"],
-        "rsi14": stats["rsi14"],
+        "rsi14": _tools.rsi_reading(stats["rsi14"]),
         "emas": ema_now,
+        "trend": _tools.trend_reading(last_close, trend_input) if trend_input else "no EMAs asked for",
         "tradingview_link": tv,
         "note": "There is an 'Open in TradingView' button under the chart. Quotes can be delayed. Education only.",
         "_chart": chart,
     }
+    if looked_up:
+        out["looked_up"] = looked_up
     return out
 
 
 async def compare_chart(symbols: list[str] | str, range: str = "1y") -> dict[str, Any]:  # noqa: A002
     if isinstance(symbols, str):
         symbols = [s for s in symbols.replace(" vs ", ",").replace(" and ", ",").split(",")]
-    syms: list[str] = []
-    for s in symbols:
-        r = resolve_symbol(str(s)) if str(s).strip() else ""
-        if r and r not in syms:
-            syms.append(r)
-    syms = syms[:5]
-    if len(syms) < 2:
+    asked = [str(s).strip() for s in symbols if str(s).strip()][:5]
+    if len(asked) < 2:
         raise LookupError("Give at least two symbols to compare, e.g. gold and the dollar index.")
     rng = pick_range(range)
     if rng in ("1d", "5d"):
@@ -332,9 +332,15 @@ async def compare_chart(symbols: list[str] | str, range: str = "1y") -> dict[str
     stamp: dict[int, int] = {}
     names: dict[str, str] = {}
     problems: list[str] = []
-    for s in syms:
+    looked_up: list[str] = []
+    for name in asked:
         try:
-            raw = await _tools._yahoo_chart(s, rng, interval)
+            # Also finds the ticker for a company name ("Amkor" -> AMKR).
+            s, raw, note = await _tools.market_data(name, rng, interval)
+            if s in data:
+                continue
+            if note:
+                looked_up.append(note)
             bars = ohlcv(raw)
             if not bars:
                 raise LookupError("no data")
@@ -346,7 +352,7 @@ async def compare_chart(symbols: list[str] | str, range: str = "1y") -> dict[str
             meta = raw.get("meta") or {}
             names[s] = meta.get("shortName") or meta.get("longName") or s
         except Exception as e:
-            problems.append(f"{s}: {e}")
+            problems.append(f"{name}: {e}")
     if len(data) < 2:
         raise LookupError("Couldn't get enough data to compare. " + "; ".join(problems))
 
@@ -395,6 +401,8 @@ async def compare_chart(symbols: list[str] | str, range: str = "1y") -> dict[str
     }
     if problems:
         out["problems"] = problems
+    if looked_up:
+        out["looked_up"] = looked_up
     return out
 
 

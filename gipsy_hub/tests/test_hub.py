@@ -246,6 +246,8 @@ class ChatLoopTests(unittest.TestCase):
         msgs = SEEN[0]["messages"]
         self.assertEqual(msgs[-1]["role"], "user")
         self.assertIn("knowledge pack", msgs[-2]["content"])
+        # Striker's per-turn rules sit just before the notes and the question.
+        self.assertIn("Striker's rules", msgs[-3]["content"])
 
     def test_plain_chat(self):
         body = gipsy_hub.ChatIn(messages=[{"role": "user", "content": "hi"}])
