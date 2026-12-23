@@ -16,3 +16,4 @@ gipsy_hub/web/
 gipsy_hub/memory/
 gipsy_hub/projects/
 docker-data/hub/memory/
+gipsy_hub/backtest/results/

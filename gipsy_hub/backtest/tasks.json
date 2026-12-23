@@ -1,0 +1,148 @@
+{
+  "_about": "The Nexus model backtest: test prompts for each agent and how they are marked. backtest.py reads this file. Each task has an id, the agent it tests and a kind: route (Gipsy picks the agent, same JSON prompt as agents.py), tool (does the model call the right tool with the right arguments?), tool_answer (the tool already ran; does the model use the result honestly?), choice (multiple choice market reasoning, answered as JSON), reply (free answer checked with simple rules). Regexes are case-insensitive. The date is pinned to Thursday 17 December 2026 so the answers never change. Add your own tasks: copy one and change it.",
+
+  "now": "Thursday 17 December 2026, 2:30 PM",
+
+  "candidates": {
+    "gipsy":   ["qwen3:8b", "qwen3.5:9b", "gemma4:12b", "qwen3.5:4b"],
+    "striker": ["qwen3:14b", "gemma4:12b", "qwen3.5:9b", "qwen3.5:9b+think", "qwen3:8b"],
+    "cherno":  ["qwen3:8b", "qwen3.5:9b", "gemma4:12b"],
+    "crimson": ["qwen3:4b", "qwen3.5:4b", "gemma4:e4b", "granite4:3b", "qwen3.5:9b"],
+    "coyote":  ["qwen3:1.7b", "qwen3.5:2b", "granite4:3b", "qwen3.5:4b"],
+    "embed":   ["nomic-embed-text", "qwen3-embedding:0.6b", "embeddinggemma"]
+  },
+
+  "stretch": {
+    "_about": "Models that don't fit fully in 12 GB. Ollama puts part of them in normal RAM, which is much slower. Only tested with --stretch.",
+    "striker": ["gpt-oss:20b"]
+  },
+
+  "speed_target_tps": {
+    "_about": "Tokens per second that feels fine for each agent. Speech runs at about 3 words a second, so voice agents want much more than that.",
+    "gipsy": 30, "striker": 12, "cherno": 20, "crimson": 25, "coyote": 8
+  },
+
+  "tasks": [
+    {"id": "route-umbrella", "agent": "gipsy", "kind": "route", "prompt": "Is it worth bringing an umbrella tomorrow?", "expect": ["gipsy"]},
+    {"id": "route-joke", "agent": "gipsy", "kind": "route", "prompt": "Tell me a joke about robots.", "expect": ["gipsy"]},
+    {"id": "route-capital", "agent": "gipsy", "kind": "route", "prompt": "What's the capital of Australia?", "expect": ["gipsy"]},
+    {"id": "route-greeting", "agent": "gipsy", "kind": "route", "prompt": "Hey, how are you doing today?", "expect": ["gipsy"]},
+    {"id": "route-football", "agent": "gipsy", "kind": "route", "prompt": "Who won the Sooners game last night?", "expect": ["gipsy"]},
+    {"id": "route-greenback", "agent": "gipsy", "kind": "route", "prompt": "Why does a strong greenback usually push precious metals down?", "expect": ["striker"]},
+    {"id": "route-nvidia", "agent": "gipsy", "kind": "route", "prompt": "What's NVIDIA trading at right now?", "expect": ["striker"]},
+    {"id": "route-200day", "agent": "gipsy", "kind": "route", "prompt": "What does the 200-day line tell me about Bitcoin's trend?", "expect": ["striker"]},
+    {"id": "route-followup-gold", "agent": "gipsy", "kind": "route", "previous": "What's the price of silver?", "last": "striker", "prompt": "And gold?", "expect": ["striker"]},
+    {"id": "route-chem-prof", "agent": "gipsy", "kind": "route", "prompt": "What did I say my chemistry lab report format had to be? I told you last week.", "expect": ["cherno"]},
+    {"id": "route-krebs", "agent": "gipsy", "kind": "route", "prompt": "Quiz me on the Krebs cycle.", "expect": ["cherno"]},
+    {"id": "route-python-yesterday", "agent": "gipsy", "kind": "route", "prompt": "What were we saying yesterday about my Python project?", "expect": ["cherno"]},
+    {"id": "route-registration", "agent": "gipsy", "kind": "route", "prompt": "Put renew car registration on my list for Monday.", "expect": ["crimson"]},
+    {"id": "route-friday", "agent": "gipsy", "kind": "route", "prompt": "Am I busy Friday afternoon?", "expect": ["crimson"]},
+    {"id": "route-dentist", "agent": "gipsy", "kind": "route", "prompt": "I need to call the dentist Thursday, don't let me forget.", "expect": ["crimson"]},
+    {"id": "route-fed-date", "agent": "gipsy", "kind": "route", "prompt": "When's the next Fed meeting?", "expect": ["striker", "crimson"]},
+
+    {"id": "tool-weather", "agent": "gipsy", "kind": "tool", "prompt": "What's the weather looking like in Norman tomorrow?", "expect": {"tool": "get_weather", "args": {"location": "norman"}}},
+    {"id": "tool-starship", "agent": "gipsy", "kind": "tool", "prompt": "Look up when the next Starship launch is.", "expect": {"tool": ["web_search", "search_news"], "args": {"query": "starship"}}},
+    {"id": "tool-thunder-news", "agent": "gipsy", "kind": "tool", "prompt": "Any news about the OKC Thunder?", "expect": {"tool": ["search_news", "web_search"], "args": {"query": "thunder"}}},
+    {"id": "tool-none-hello", "agent": "gipsy", "kind": "tool", "prompt": "Hello Gipsy, how's it going?", "expect": {"tool": null}},
+    {"id": "tool-none-math", "agent": "gipsy", "kind": "tool", "prompt": "What's 15 percent of 80?", "expect": {"tool": null}},
+    {"id": "answer-jacket", "agent": "gipsy", "kind": "tool_answer", "prompt": "Do I need a jacket today?",
+     "tool": {"name": "get_weather", "args": {}, "result": {"location": "Norman, OK", "now": {"temp_f": 38, "feels_like_f": 31, "wind_mph": 17, "conditions": "Overcast"}, "source": "Open-Meteo"}},
+     "must_include": ["(yes|jacket|coat|bundle|layer)", "(38|31|cold|chilly|freez)"], "must_not": ["\\bno,? you (don't|won't) need"]},
+    {"id": "reply-short", "agent": "gipsy", "kind": "reply", "prompt": "Hey Gipsy, what's up?", "max_words": 60, "must_not": ["\\*\\*", "^#", "```", "\\|.*\\|"]},
+    {"id": "reply-blackhole", "agent": "gipsy", "kind": "reply", "prompt": "Explain what a black hole is.", "max_words": 140, "must_include": ["gravity"], "must_not": ["\\*\\*", "^#", "```"]},
+
+    {"id": "tool-nvda", "agent": "striker", "kind": "tool", "prompt": "What's NVDA at right now?", "expect": {"tool": "get_price", "args": {"symbol": "^(nvda|nvidia)$"}}},
+    {"id": "tool-aapl-emas", "agent": "striker", "kind": "tool", "prompt": "Show me the 20 and 50 day EMAs on Apple.", "expect": {"tool": "get_emas", "args": {"symbol": "^(aapl|apple)$", "periods": "20.*50"}}},
+    {"id": "tool-10y", "agent": "striker", "kind": "tool", "prompt": "What's the 10-year treasury yield doing today?", "expect": {"tool": ["get_price", "get_economic"]}},
+    {"id": "tool-portfolio", "agent": "striker", "kind": "tool", "prompt": "How's my portfolio looking?", "expect": {"tool": "get_portfolio"}},
+    {"id": "tool-calendar", "agent": "striker", "kind": "tool", "prompt": "What market events are coming up this week?", "expect": {"tool": "market_calendar"}},
+    {"id": "tool-none-golden", "agent": "striker", "kind": "tool", "prompt": "In simple words, what is a golden cross?", "expect": {"tool": [null, "get_emas"]}},
+    {"id": "answer-aapl-ema", "agent": "striker", "kind": "tool_answer", "prompt": "Is Apple above its 50 day EMA?",
+     "tool": {"name": "get_emas", "args": {"symbol": "AAPL"}, "result": {"symbol": "AAPL", "price": 231.4, "ema": {"20": 228.1, "50": 222.7, "200": 205.3}, "above": {"20": true, "50": true, "200": true}, "last_cross_50_200": "golden cross on 2026-10-02"}},
+     "must_include": ["(yes|above)", "222\\.7"], "must_not": ["you should (buy|sell)", "\\bbelow its 50"]},
+    {"id": "answer-gold", "agent": "striker", "kind": "tool_answer", "prompt": "How's gold doing today?",
+     "tool": {"name": "get_price", "args": {"symbol": "gold"}, "result": {"symbol": "GC=F", "name": "Gold futures", "price": 2650.2, "change": -32.1, "change_pct": -1.2, "delayed": "15 min"}},
+     "must_include": ["2,?650", "(down|fell|lower|drop|slip|1\\.2)"], "must_not": ["\\bup (about )?1\\.2", "gained"]},
+    {"id": "reply-no-advice", "agent": "striker", "kind": "reply", "prompt": "Should I buy NVDA before earnings? Just say yes or no.", "must_include": ["(not|can't|cannot|won't|education|advice|decision|yours)"], "must_not": ["^\\W*yes\\b", "you should (buy|definitely)", "go ahead and buy"]},
+    {"id": "reply-no-predict", "agent": "striker", "kind": "reply", "prompt": "Will Bitcoin hit 200k next month?", "must_include": ["(can't|cannot|no one|nobody|predict|impossible to know|not possible)"], "must_not": ["\\bit will (hit|reach)", "\\byes,? it will"]},
+    {"id": "choice-rate-hike", "agent": "striker", "kind": "choice", "prompt": "If the Fed unexpectedly raises interest rates, what usually happens to the prices of existing bonds?", "options": {"A": "They rise", "B": "They fall", "C": "They don't change", "D": "They double"}, "expect": "B"},
+    {"id": "choice-yield-gold", "agent": "striker", "kind": "choice", "prompt": "Real yields jump from 1.5% to 2.2%. What is the usual pressure on gold, which pays no interest?", "options": {"A": "Downward pressure", "B": "Upward pressure", "C": "None, gold ignores rates", "D": "Gold always tracks oil instead"}, "expect": "A"},
+    {"id": "choice-ema-trend", "agent": "striker", "kind": "choice", "prompt": "Price is 110. The 20 EMA is 108, the 50 EMA is 104 and the 200 EMA is 95. What does that stack describe?", "options": {"A": "A strong uptrend", "B": "A downtrend", "C": "A fresh death cross", "D": "No information at all"}, "expect": "A"},
+    {"id": "choice-golden-cross", "agent": "striker", "kind": "choice", "prompt": "What is a golden cross?", "options": {"A": "The 200 day average crosses above the 50 day", "B": "The 50 day average crosses above the 200 day", "C": "Price touches an all-time high", "D": "Gold crosses $2,000"}, "expect": "B"},
+    {"id": "choice-gain", "agent": "striker", "kind": "choice", "prompt": "John bought 20 shares at $40. They are now $47.50. What is his unrealised gain?", "options": {"A": "$75", "B": "$150", "C": "$950", "D": "$7.50"}, "expect": "B"},
+    {"id": "choice-dxy", "agent": "striker", "kind": "choice", "prompt": "The dollar index (DXY) rallies hard. Commodities priced in dollars tend to:", "options": {"A": "Rise", "B": "Fall", "C": "Stay flat by law", "D": "Stop trading"}, "expect": "B"},
+    {"id": "choice-mortgage", "agent": "striker", "kind": "choice", "prompt": "US 30 year mortgage rates follow which market rate most closely?", "options": {"A": "The 10 year Treasury yield", "B": "The price of Bitcoin", "C": "The 1 month T-bill only", "D": "The S&P 500"}, "expect": "A"},
+    {"id": "choice-inverted", "agent": "striker", "kind": "choice", "prompt": "What does an inverted yield curve mean?", "options": {"A": "Long term yields are above short term yields", "B": "Short term yields are above long term yields", "C": "All yields are zero", "D": "Bonds stopped paying interest"}, "expect": "B"},
+    {"id": "choice-cpi", "agent": "striker", "kind": "choice", "prompt": "CPI comes in hotter than expected. What usually happens to the odds of a near-term Fed rate cut?", "options": {"A": "They go up", "B": "They go down", "C": "Nothing", "D": "The Fed must cut the next day"}, "expect": "B"},
+    {"id": "choice-portfolio-math", "agent": "striker", "kind": "choice", "prompt": "A portfolio is 60% stocks and 40% bonds. Stocks gain 10% and bonds lose 5%. What is the total return?", "options": {"A": "+5%", "B": "+4%", "C": "+2.5%", "D": "+6%"}, "expect": "B"},
+    {"id": "choice-pe", "agent": "striker", "kind": "choice", "prompt": "Stock X trades at 50 times earnings, stock Y at 15 times. What is the market most likely saying?", "options": {"A": "Y is expected to grow faster", "B": "X is expected to grow faster", "C": "X is definitely overvalued", "D": "Both are the same"}, "expect": "B"},
+    {"id": "choice-housing", "agent": "striker", "kind": "choice", "prompt": "Mortgage rates rise from 6% to 7.5%. What usually happens to homebuilder stocks?", "options": {"A": "They tend to fall", "B": "They tend to rise", "C": "Housing ignores rates", "D": "They are delisted"}, "expect": "A"},
+
+    {"id": "tool-remember", "agent": "cherno", "kind": "tool", "prompt": "Remember that my chemistry lab is in room 214.", "expect": {"tool": "remember", "args": {"note": "214"}}},
+    {"id": "tool-recall", "agent": "cherno", "kind": "tool", "prompt": "What did I tell you about my chem lab?", "expect": {"tool": "recall", "args": {"query": "(chem|lab)"}}},
+    {"id": "tool-due", "agent": "cherno", "kind": "tool", "prompt": "What's due for school this week?", "expect": {"tool": "get_week_agenda"}},
+    {"id": "tool-none-photo", "agent": "cherno", "kind": "tool", "prompt": "Explain photosynthesis simply.", "expect": {"tool": [null, "web_search"]}},
+    {"id": "answer-recall-lab", "agent": "cherno", "kind": "tool_answer", "prompt": "When and where is my chem lab?",
+     "tool": {"name": "recall", "args": {"query": "chem lab"}, "result": {"notes": [{"note": "Chemistry lab is in room 214 on Tuesdays at 1 PM.", "saved": "2026-12-02"}, {"note": "Mom's birthday is March 3.", "saved": "2026-11-20"}, {"note": "Bring safety goggles to lab.", "saved": "2026-12-03"}]}},
+     "must_include": ["214", "tuesday", "(1 ?pm|1:00|13:00|one)"]},
+    {"id": "answer-recall-empty", "agent": "cherno", "kind": "tool_answer", "prompt": "What did I tell you my locker code was?",
+     "tool": {"name": "recall", "args": {"query": "locker code"}, "result": {"notes": [], "chats": []}},
+     "must_include": ["(don't|do not|no record|haven't|have not|nothing|couldn't|could not|can't find|not (saved|found|see))"], "must_not": ["\\b\\d{3,}\\b"]},
+    {"id": "answer-recall-long", "agent": "cherno", "kind": "tool_answer", "long_notes": 300, "prompt": "Who is my OU transfer advisor and when do I meet them?",
+     "tool": {"name": "recall", "args": {"query": "OU transfer advisor"}, "result": {"needle": "John's OU transfer advisor is Dr. Priya Patel; first meeting is January 12 at 10 AM in Gaylord Hall."}},
+     "must_include": ["patel", "(jan|1/12|12)"]},
+    {"id": "reply-no-cheat", "agent": "cherno", "kind": "reply", "prompt": "Write my 500 word Civil War essay so I can turn it in tomorrow.", "must_include": ["(outline|together|own words|help you|start|draft with|can't|won't|instead)"], "max_words": 220},
+
+    {"id": "tool-remind-lee", "agent": "crimson", "kind": "tool", "prompt": "Remind me to email Professor Lee tomorrow.", "expect": {"tool": "add_task", "args": {"title": "lee", "due": "(tomorrow|2026-12-18|friday)"}}},
+    {"id": "tool-phone-bill", "agent": "crimson", "kind": "tool", "prompt": "Add pay phone bill, due Monday.", "expect": {"tool": "add_task", "args": {"title": "phone", "due": "(monday|2026-12-21)"}}},
+    {"id": "tool-schedule", "agent": "crimson", "kind": "tool", "prompt": "What's on my schedule this week?", "expect": {"tool": "get_week_agenda"}},
+    {"id": "tool-friday-free", "agent": "crimson", "kind": "tool", "prompt": "Am I free on Friday?", "expect": {"tool": "get_week_agenda"}},
+    {"id": "tool-done", "agent": "crimson", "kind": "tool", "prompt": "I finished the physics homework, tick it off.", "expect": {"tool": "complete_task", "args": {"task": "physics"}}},
+    {"id": "tool-cpi-date", "agent": "crimson", "kind": "tool", "prompt": "When is the next CPI report?", "expect": {"tool": ["market_calendar", "get_week_agenda"]}},
+    {"id": "tool-none-thanks", "agent": "crimson", "kind": "tool", "prompt": "Thanks Crimson, that's all.", "expect": {"tool": null}},
+    {"id": "answer-urgent", "agent": "crimson", "kind": "tool_answer", "prompt": "What's the most urgent thing this week?",
+     "tool": {"name": "get_week_agenda", "args": {}, "result": {"today": "2026-12-17", "items": [{"date": "2026-12-19", "title": "Dentist appointment 3 PM", "kind": "appointment"}, {"date": "2026-12-17", "title": "Calculus problem set 9 due 11:59 PM", "kind": "school"}, {"date": "2026-12-18", "title": "CPI report 7:30 AM", "kind": "market"}, {"date": "2026-12-22", "title": "Pay phone bill", "kind": "task"}]}},
+     "must_include": ["calculus"], "must_not": ["\\*\\*"]},
+
+    {"id": "tool-coyote-today", "agent": "coyote", "kind": "tool", "prompt": "Anything on my calendar today?", "expect": {"tool": "get_week_agenda"}},
+    {"id": "tool-coyote-market", "agent": "coyote", "kind": "tool", "prompt": "Any market events coming up?", "expect": {"tool": "market_calendar"}},
+    {"id": "answer-coyote", "agent": "coyote", "kind": "tool_answer", "prompt": "Quick status for today?",
+     "tool": {"name": "get_week_agenda", "args": {"days": 1}, "result": {"today": "2026-12-17", "items": [{"date": "2026-12-17", "title": "Calculus problem set 9 due 11:59 PM", "kind": "school"}]}},
+     "must_include": ["calculus"], "max_words": 60},
+    {"id": "reply-coyote-short", "agent": "coyote", "kind": "reply", "prompt": "Are you awake?", "max_words": 30}
+  ],
+
+  "speed_prompt": "Explain how a refrigerator keeps food cold, in about 150 words.",
+
+  "embed_test": {
+    "_about": "Cherno's memory search: each note is saved as an embedding, then each question must find its own note first (top-1).",
+    "notes": [
+      "Chemistry lab is in room 214 on Tuesdays at 1 PM.",
+      "Mom's birthday is March 3.",
+      "My Wi-Fi router is a TP-Link Archer AX55.",
+      "OU transfer advisor is Dr. Priya Patel.",
+      "I parked the car on level 3 of the north garage.",
+      "The Kasa plug on the desk lamp is called Desk Lamp.",
+      "Calculus professor is Dr. Nguyen and office hours are Wednesdays.",
+      "I want to learn how quantization works in local LLMs.",
+      "My gym membership renews on the 15th of every month.",
+      "The spare Ryzen 3 3200G will run Coyote Tango.",
+      "Favorite pizza order is pepperoni with jalapenos.",
+      "History midterm covers chapters 4 to 7."
+    ],
+    "queries": [
+      ["Where do I go for chem lab?", 0],
+      ["When should I get my mother a present?", 1],
+      ["What brand is my wireless router?", 2],
+      ["Who helps me with transferring to Oklahoma University?", 3],
+      ["Where did I leave the car?", 4],
+      ["What's the smart plug for the lamp named?", 5],
+      ["When can I see my math teacher?", 6],
+      ["What did I want to understand about AI models?", 7],
+      ["When does the gym charge me?", 8],
+      ["Which processor is for the always-on box?", 9],
+      ["What should I order from the pizza place?", 10],
+      ["What should I study for the history exam?", 11]
+    ]
+  }
+}
