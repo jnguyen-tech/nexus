@@ -23,6 +23,7 @@ Chart tools (get_chart, compare_chart) live in charts.py.
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import logging
@@ -180,7 +181,7 @@ async def search_news(query: str = "", limit: int = 6) -> dict[str, Any]:
             r.raise_for_status()
             return _parse_rss(r.text, limit)
 
-    items = await cached("news:" + url, 600, fetch)
+    items = list(await cached("news:" + url, 600, fetch))  # a copy: the extras below mustn't pile up in the cache
 
     # Headlines alone are thin. DuckDuckGo news adds a sentence or two of
     # summary when the optional ddgs package is installed.
@@ -287,11 +288,13 @@ def best_match(query: str, results: list[dict[str, str]]) -> dict[str, str] | No
         return None
     want = query.strip().upper().replace(" ", "")
 
-    def score(r: dict[str, str]) -> tuple[int, int, int]:
+    def score(r: dict[str, str]) -> tuple[bool, bool, bool, bool]:
         return (
             r["symbol"].upper() == want,
             r["type"] in ("EQUITY", "ETF"),
-            "." not in r["symbol"] and (r["exchange"] in _US_EXCHANGES or not r["exchange"]),
+            # No ".DE"/".L" ending = traded in the US (including OTC ADRs like SIEGY for Siemens).
+            "." not in r["symbol"],
+            r["exchange"] in _US_EXCHANGES,
         )
 
     return max(usable, key=score)  # max keeps the first (Yahoo's best) on ties
@@ -343,7 +346,30 @@ def _fmt(sym: str, v: float) -> str:
     return f"{v:.4f}"
 
 
-async def get_price(symbol: str) -> dict[str, Any]:
+async def get_price(symbol: str = "", symbols: list[str] | str | None = None) -> dict[str, Any]:
+    """One price, or several at once (symbols=[...]). Small models often say
+    "I fetched them all" after fetching only some, so asking for every stock
+    in one call is the easy, reliable way."""
+    many = symbols if isinstance(symbols, list) else [x for x in re.split(r"[,;]", symbols or "")]
+    many = [str(x).strip() for x in many if str(x).strip()]
+    if symbol.strip() and symbol.strip() not in many:
+        many.insert(0, symbol.strip())
+    if not many:
+        raise LookupError("Give a ticker or name, e.g. AAPL or gold.")
+    if len(many) == 1:
+        return await _one_price(many[0])
+    results = await asyncio.gather(*(_one_price(x) for x in many[:10]), return_exceptions=True)
+    out: dict[str, Any] = {"prices": [], "note": "Quotes can be delayed about 15 minutes. Educational use only."}
+    for asked, r in zip(many, results):
+        if isinstance(r, Exception):
+            out.setdefault("problems", []).append(f"{asked}: {r}")
+        else:
+            r.pop("note", None)
+            out["prices"].append(r)
+    return out
+
+
+async def _one_price(symbol: str) -> dict[str, Any]:
     sym, chart, looked_up = await market_data(symbol, "5d", "1d")
     meta = chart.get("meta") or {}
     price = meta.get("regularMarketPrice")
@@ -679,8 +705,11 @@ TOOLS: list[dict[str, Any]] = [
             ),
             "parameters": {
                 "type": "object",
-                "properties": {"symbol": {"type": "string"}},
-                "required": ["symbol"],
+                "properties": {
+                    "symbol": {"type": "string", "description": "One ticker or name"},
+                    "symbols": {"type": "array", "items": {"type": "string"},
+                                "description": "Several at once, e.g. ['NVDA', 'F', 'DAL']. Use this whenever you need more than one price."},
+                },
             },
         },
     },
@@ -739,7 +768,7 @@ def describe_call(name: str, args: dict[str, Any]) -> str:
     """Short line the app shows while a tool runs."""
     if name in EXTRA_DESCRIPTIONS:
         return EXTRA_DESCRIPTIONS[name](args)
-    a = next((str(v) for v in args.values() if v), "")
+    a = next((", ".join(map(str, v)) if isinstance(v, list) else str(v) for v in args.values() if v), "")
     return {
         "get_weather": f"Checking the weather in {a}" if a else "Checking the weather",
         "search_news": f"Checking the news: {a}" if a else "Checking today's headlines",
