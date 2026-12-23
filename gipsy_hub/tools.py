@@ -246,6 +246,85 @@ async def _yahoo_chart(symbol: str, rng: str, interval: str) -> dict[str, Any]:
     return await cached(f"yh:{symbol}:{rng}:{interval}", 60 if rng == "5d" else 900, fetch)
 
 
+async def yahoo_search(query: str) -> list[dict[str, str]]:
+    """Yahoo's search box: a company name (or a misspelt ticker) -> matching
+    symbols, best first. Used when a name like "Amkor" or "Oracle" isn't a
+    ticker itself."""
+    q = query.strip()
+    if not q:
+        return []
+
+    async def fetch() -> list[dict[str, str]]:
+        async with httpx.AsyncClient(timeout=TIMEOUT, headers=UA) as c:
+            r = await c.get("https://query1.finance.yahoo.com/v1/finance/search",
+                            params={"q": q, "quotesCount": 6, "newsCount": 0, "listsCount": 0})
+            r.raise_for_status()
+            out = []
+            for item in r.json().get("quotes") or []:
+                if not item.get("symbol"):
+                    continue
+                out.append({
+                    "symbol": str(item["symbol"]),
+                    "name": str(item.get("longname") or item.get("shortname") or ""),
+                    "type": str(item.get("quoteType") or ""),
+                    "exchange": str(item.get("exchDisp") or item.get("exchange") or ""),
+                })
+            return out
+
+    return await cached("ys:" + q.lower(), 86400, fetch)
+
+
+# Symbols that can't be a plain company name, so searching for them is pointless.
+_NOT_A_NAME = re.compile(r"[\^=]|-USD$")
+_US_EXCHANGES = {"NASDAQ", "NYSE", "NYSEArca", "NYSE American", "BATS", "NMS", "NYQ", "NGM", "NCM", "ASE", "PCX"}
+
+
+def best_match(query: str, results: list[dict[str, str]]) -> dict[str, str] | None:
+    """Pick the search result John most likely meant: a stock or ETF, US
+    listing first (he trades on Robinhood), an exact ticker match first of all."""
+    usable = [r for r in results if r["type"] in ("EQUITY", "ETF", "INDEX", "MUTUALFUND", "CRYPTOCURRENCY", "FUTURE")]
+    if not usable:
+        return None
+    want = query.strip().upper().replace(" ", "")
+
+    def score(r: dict[str, str]) -> tuple[int, int, int]:
+        return (
+            r["symbol"].upper() == want,
+            r["type"] in ("EQUITY", "ETF"),
+            "." not in r["symbol"] and (r["exchange"] in _US_EXCHANGES or not r["exchange"]),
+        )
+
+    return max(usable, key=score)  # max keeps the first (Yahoo's best) on ties
+
+
+async def market_data(name: str, rng: str, interval: str) -> tuple[str, dict[str, Any], str]:
+    """Find what John meant and download it: returns (symbol, Yahoo chart, note).
+
+    First the name as given ("gold" -> GC=F, "aapl" -> AAPL). If Yahoo has no
+    such symbol, it's probably a company name or a misspelling ("AMKOR",
+    "oracle", "Amkor Technology"), so we ask Yahoo's search and use the best
+    match. The note tells the model what happened, so it can say "AMKOR isn't
+    a ticker; Amkor Technology is AMKR"."""
+    sym = resolve_symbol(name)
+    try:
+        return sym, await _yahoo_chart(sym, rng, interval), ""
+    except LookupError:
+        if _NOT_A_NAME.search(sym):
+            raise
+        first_error = f"No symbol called {sym}"
+    try:
+        match = best_match(name, await yahoo_search(name))
+    except Exception as e:  # search is a bonus; report the original problem
+        log.warning("Symbol search for %r failed: %s", name, e)
+        match = None
+    if not match or match["symbol"] == sym:
+        raise LookupError(f"{first_error}, and a search for '{name.strip()}' found no matching stock.")
+    found = match["symbol"]
+    chart = await _yahoo_chart(found, rng, interval)
+    label = match["name"] or found
+    return found, chart, f"'{name.strip()}' is not a ticker. The search found {label}, ticker {found}; use {found} from now on."
+
+
 def _closes(chart: dict[str, Any]) -> tuple[list[int], list[float]]:
     ts = chart.get("timestamp") or []
     quote = ((chart.get("indicators") or {}).get("quote") or [{}])[0]
@@ -265,8 +344,7 @@ def _fmt(sym: str, v: float) -> str:
 
 
 async def get_price(symbol: str) -> dict[str, Any]:
-    sym = resolve_symbol(symbol)
-    chart = await _yahoo_chart(sym, "5d", "1d")
+    sym, chart, looked_up = await market_data(symbol, "5d", "1d")
     meta = chart.get("meta") or {}
     price = meta.get("regularMarketPrice")
     prev = meta.get("chartPreviousClose") or meta.get("previousClose")
@@ -289,6 +367,8 @@ async def get_price(symbol: str) -> dict[str, Any]:
     t = meta.get("regularMarketTime")
     if t:
         out["as_of"] = datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    if looked_up:
+        out["looked_up"] = looked_up
     out["note"] = "Quotes can be delayed about 15 minutes. Educational use only."
     return out
 
@@ -311,6 +391,60 @@ def ema(values: list[float], period: int) -> list[float]:
     return out
 
 
+# ------------------------------------------------- readings in words ------
+# Small local models misread numbers ("$54.98 is just below $59.84",
+# "RSI 34.9 is oversold"). So the tools say it in words, worked out here in
+# code, and the prompt tells Striker to use these words as they are.
+
+
+def ema_distance(price: float, value: float) -> str:
+    """'8.1% below' / 'right at it' - how far price is from an EMA, in words."""
+    if not value:
+        return ""
+    pct = (price - value) / value * 100
+    if abs(pct) < 0.5:
+        return "right at it (within 0.5%)"
+    side = "above" if pct > 0 else "below"
+    size = "just" if abs(pct) < 2 else ("well" if abs(pct) >= 5 else "")
+    return f"{(size + ' ') if size else ''}{side}, by {abs(pct):.1f}%"
+
+
+def rsi_reading(value: float | None) -> str:
+    if value is None:
+        return "not enough history"
+    if value >= 70:
+        return f"{value:.1f}: overbought (70 or more)"
+    if value > 60:
+        return f"{value:.1f}: strong, but not overbought (overbought is 70+)"
+    if value >= 40:
+        return f"{value:.1f}: neutral (between 40 and 60 is middle of the road)"
+    if value > 30:
+        return f"{value:.1f}: weak, but NOT oversold (oversold is 30 or less)"
+    return f"{value:.1f}: oversold (30 or less)"
+
+
+def trend_reading(price: float, emas: dict[int, tuple[float, bool]]) -> str:
+    """emas = {period: (latest value, rising?)} -> one honest sentence about
+    the trend. Price under every EMA with them falling is a downtrend, not
+    'consolidation'."""
+    if not emas:
+        return "not enough history to judge the trend"
+    above = [p for p, (v, _) in emas.items() if price > v]
+    rising = [p for p, (_, r) in emas.items() if r]
+    n = len(emas)
+    names = ", ".join(str(p) for p in sorted(emas))
+    if not above and not rising:
+        return f"downtrend: price is below all EMAs ({names}) and they are all falling"
+    if not above:
+        return f"weak: price is below all EMAs ({names}), though some are still rising"
+    if len(above) == n and len(rising) == n:
+        return f"uptrend: price is above all EMAs ({names}) and they are all rising"
+    if len(above) == n:
+        return f"strong: price is above all EMAs ({names}), though some are flattening or falling"
+    return (f"mixed: price is above the {', '.join(map(str, sorted(above)))} EMA and below the "
+            f"{', '.join(str(p) for p in sorted(emas) if p not in above)} EMA")
+
+
 def last_cross(fast: list[float], slow: list[float], dates: list[str]) -> dict[str, str] | None:
     """Most recent day the fast EMA crossed the slow one. Lists end on the same day."""
     n = min(len(fast), len(slow))
@@ -325,16 +459,17 @@ def last_cross(fast: list[float], slow: list[float], dates: list[str]) -> dict[s
 
 
 async def get_emas(symbol: str, periods: list[int] | None = None) -> dict[str, Any]:
-    sym = resolve_symbol(symbol)
     periods = sorted({int(p) for p in (periods or [20, 50, 200]) if 2 <= int(p) <= 400})
-    chart = await _yahoo_chart(sym, "2y", "1d")
+    sym, chart, looked_up = await market_data(symbol, "2y", "1d")
+    meta = chart.get("meta") or {}
     ts, closes = _closes(chart)
     if not closes:
         raise LookupError(f"No history for {sym}")
     dates = [datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d") for t in ts]
     price = closes[-1]
     lines: dict[str, list[float]] = {p: ema(closes, p) for p in periods}
-    out: dict[str, Any] = {"symbol": sym, "timeframe": "daily candles", "last_close": _fmt(sym, price), "date": dates[-1], "emas": {}}
+    out: dict[str, Any] = {"symbol": sym, "name": meta.get("longName") or meta.get("shortName") or sym,
+                           "timeframe": "daily candles", "last_close": _fmt(sym, price), "date": dates[-1], "emas": {}}
     for p, series in lines.items():
         if not series:
             out["emas"][f"EMA{p}"] = "not enough history"
@@ -345,8 +480,10 @@ async def get_emas(symbol: str, periods: list[int] | None = None) -> dict[str, A
             "value": _fmt(sym, val),
             "price_is": "above" if price > val else "below",
             "distance": f"{(price - val) / val * 100:+.1f}%",
+            "in_words": ema_distance(price, val),
             "slope_last_5_days": slope,
         }
+    out["trend"] = trend_reading(price, {p: (sr[-1], len(sr) > 5 and sr[-1] > sr[-6]) for p, sr in lines.items() if sr})
     pairs = [(a, b) for a, b in ((20, 50), (50, 200)) if a in lines and b in lines and lines[a] and lines[b]]
     for a, b in pairs:
         c = last_cross(lines[a], lines[b], dates)
@@ -357,6 +494,8 @@ async def get_emas(symbol: str, periods: list[int] | None = None) -> dict[str, A
             out.setdefault("crosses", {})[label] = c
         else:
             out.setdefault("crosses", {})[label] = "no cross in the last two years"
+    if looked_up:
+        out["looked_up"] = looked_up
     out["note"] = "Moving averages describe the past trend. They don't predict. Educational use only."
     return out
 

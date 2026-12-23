@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'agent_look.dart';
 import 'brain.dart';
 import 'market_chart.dart';
+import 'reply_text.dart';
 import 'projects_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -1160,7 +1161,7 @@ class _Message extends StatelessWidget {
               ],
             )
           else
-            SelectableText(line.text, style: const TextStyle(height: 1.5, fontSize: 15, color: NexusUi.text)),
+            ReplyText(line.text),  // **bold**, links and bullets drawn properly
         ],
       ),
     );

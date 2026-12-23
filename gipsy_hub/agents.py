@@ -72,6 +72,10 @@ class Agent:
     keywords: list[str] = field(default_factory=list)
     ollama_url: str = ""  # another computer's Ollama (Coyote Tango on the mini PC)
     voice: str = ""  # voice preset for this agent's replies ("" = Gipsy's own voice)
+    # Short rules repeated right next to John's newest message on every turn.
+    # Small models follow a rule much better when it's close to the question
+    # than when it's only at the top of a long chat.
+    reminder: str = ""
 
     def public(self) -> dict[str, Any]:
         return {
