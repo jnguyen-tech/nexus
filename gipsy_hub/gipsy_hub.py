@@ -50,6 +50,8 @@ import projects as projects_mod
 import markets
 import charts
 import politicians
+import fundamentals
+import pricecheck
 import briefing
 import voice as voice_mod
 import tools as _tools_module
@@ -70,6 +72,10 @@ for _name in charts.FUNCTIONS:
 TOOLS += politicians.TOOLS
 _tools_module.FUNCTIONS.update(politicians.FUNCTIONS)
 _tools_module.EXTRA_DESCRIPTIONS["politician_trades"] = politicians.describe
+# Deeper stock analysis (valuation, earnings, analysts, risk, news): fundamentals.py.
+TOOLS += fundamentals.TOOLS
+_tools_module.FUNCTIONS.update(fundamentals.FUNCTIONS)
+_tools_module.EXTRA_DESCRIPTIONS["stock_report"] = fundamentals.describe
 
 HERE = Path(__file__).resolve().parent
 # Where config.json, downloaded voices and hub.log live. Next to this file by
@@ -150,6 +156,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Let the model call tools (news, web search, prices, EMAs, FRED data).
     "tools_enabled": True,
     "max_tool_rounds": 4,
+    # After a markets reply, check every quoted stock price against live data
+    # and add a short correction if one is wrong (pricecheck.py).
+    "price_check": True,
     # Markets knowledge pack (knowledge/*.md) searched for every question.
     "knowledge_enabled": True,
     "embed_model": "nomic-embed-text",
@@ -693,6 +702,24 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
         use_tools = False
     rounds = int(CFG.get("max_tool_rounds", 4))
     reply = ""
+    # Real prices from this turn's tools, for the price check (pricecheck.py).
+    known_prices: dict[str, tuple[float, str]] = {}
+    check_prices = bool(CFG.get("price_check", True)) and any(
+        (t.get("function") or {}).get("name") == "get_price" for t in tool_list or [])
+
+    async def price_note() -> str:
+        """Checks every price the reply quotes against live data; returns a
+        short correction to add at the end, or ""."""
+        if not (check_prices and reply):
+            return ""
+        try:
+            note = await pricecheck.check(reply, known_prices, lambda t: run_tool("get_price", {"symbol": t}))
+        except Exception as e:
+            log.warning("Price check failed: %s", e)
+            return ""
+        if note:
+            log.info("Price check: %s", note)
+        return note
 
     def finished() -> bytes:
         log.info("Reply finished in %.1f s (%d chars)", time.perf_counter() - t0, len(reply))
@@ -750,6 +777,10 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
                             break
                 reply += content
                 if not calls:
+                    note = await price_note()
+                    if note:
+                        reply += "\n\n" + note
+                        yield ev("token", text="\n\n" + note)
                     yield finished()
                     return
                 messages.append({"role": "assistant", "content": content, "tool_calls": calls})
@@ -765,11 +796,17 @@ async def answer(body: ChatIn) -> AsyncIterator[bytes]:
                     yield ev("tool", name=name, text=describe_call(name, args))
                     log.info("Tool %s %s", name, args)
                     result = await run_tool(name, args)
+                    known_prices.update(pricecheck.prices_from_tools(name, result))
                     chart = result.pop("_chart", None) if isinstance(result, dict) else None
                     if chart:
                         # The app draws it; the model only gets the summary.
                         yield ev("chart", text="", chart=chart)
-                    messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)[:6000]})
+                    limit = 9000 if name == "stock_report" else 6000  # five reports need a bit more room
+                    messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)[:limit]})
+            note = await price_note()
+            if note:
+                reply += "\n\n" + note
+                yield ev("token", text="\n\n" + note)
             yield finished()
     except httpx.ConnectError:
         yield ev("error", text="I can't reach Ollama on this PC. Is the Ollama app running?")
